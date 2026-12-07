@@ -1,13 +1,37 @@
 # Bullet In The Dark
 
-Online party game: blend into a crowd of NPCs, one bullet each. Host a room and send friends the link (PeerJS, no server).
+> Blend into a crowd of NPCs. One bullet each. Play with friends.
 
-- **Play:** https://dandoesgamedev.github.io/bulletinthedark.io/
-- **Hub:** https://dandoesgamedev.github.io/
-- Moved from `dandoesgamedev.github.io/bullet-in-the-dark/` (old URL redirects here).
+**[▶ Play in your browser](https://dandoesgamedev.github.io/bulletinthedark.io/)** · [Hub](https://dandoesgamedev.github.io/) · [Roadmap & issues](https://github.com/DanDoesGamedev/bulletinthedark.io/issues)
 
-Built from the [DDGD.io template](https://github.com/DanDoesGamedev/DDGD.io): `ddgd.json` is the hub card, `.github/workflows/deploy.yml` checks and deploys on push to `main`.
+![Bullet In The Dark gameplay](docs/screenshot.jpg)
 
-## Gameplay screenshots
+## How it works
 
-The hub captures carousel frames using the `shots` block in `ddgd.json`. Format: see the DDGD.io template README.
+- Every player looks identical to a crowd of AI-controlled NPCs.
+- Modes so far: **Race**, **Hunt** (last standing) and **Statues** (touch all five).
+- Host a room and send friends the link. No server needed.
+
+Inspired by *Hidden in Plain Sight*.
+
+## At a glance
+
+| | |
+|---|---|
+| **Status** | Live |
+| **Players** | Online party game (PeerJS) or solo practice |
+| **Stack** | Vanilla JS + canvas, single `index.html` |
+
+## Development
+
+| Need | Where |
+|---|---|
+| Design | `specs/design.md` |
+| Decisions (append-only) | `specs/decisions.md` |
+| Project rules for agents | `CLAUDE.md` |
+| Hub card | `ddgd.json` (synced hourly by the hub) |
+
+Static site with no build step, deployed to GitHub Pages on push to `main`.
+
+---
+Part of [DanDoesGamedev](https://dandoesgamedev.github.io/) · Built from the [DDGD.io template](https://github.com/DanDoesGamedev/DDGD.io).
