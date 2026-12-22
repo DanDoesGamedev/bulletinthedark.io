@@ -58,15 +58,24 @@ const Sfx = {
 
 // ---------------------------------------------------------------- Input
 const Input = {
-  keys: new Set(), cx: null, cy: null, shot: 0, sx: 0, sy: 0, st: -1,
+  keys: new Set(), stick: null, cx: null, cy: null, shot: 0, sx: 0, sy: 0, st: -1,
+  /** What gets sent to the host. Directions are arena directions, so a rotated (portrait) view maps them first. */
   state() {
-    const k = this.keys;
+    const k = this.keys, on = (...c) => (c.some((x) => k.has(x)) ? 1 : 0);
+    let x = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), y = on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp');
+    let run = on('ShiftLeft', 'ShiftRight');
+    if (this.stick) ({ x, y, run } = this.stick);
+    if (View.rot) [x, y] = [y, -x];
     return {
-      u: k.has('KeyW') || k.has('ArrowUp') ? 1 : 0, d: k.has('KeyS') || k.has('ArrowDown') ? 1 : 0,
-      l: k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0, r: k.has('KeyD') || k.has('ArrowRight') ? 1 : 0,
-      run: k.has('ShiftLeft') || k.has('ShiftRight') ? 1 : 0,
+      u: y < 0 ? 1 : 0, d: y > 0 ? 1 : 0, l: x < 0 ? 1 : 0, r: x > 0 ? 1 : 0, run,
       cx: this.cx, cy: this.cy, shot: this.shot, sx: this.sx, sy: this.sy, st: this.st,
     };
+  },
+  aim(x, y) {
+    const T = View.game.T;
+    x = Math.min(T.arenaW, Math.max(0, x)); y = Math.min(T.arenaH, Math.max(0, y));
+    View.mouse = [x, y]; this.cx = Math.round(x); this.cy = Math.round(y);
+    App.onLocalInput();
   },
 };
 const GAME_KEYS = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
@@ -82,22 +91,62 @@ addEventListener('keydown', (ev) => {
   App.onLocalInput();
 });
 addEventListener('keyup', (ev) => { Input.keys.delete(ev.code); App.onLocalInput(); });
-addEventListener('blur', () => { Input.keys.clear(); App.onLocalInput(); });
-// Mouse = crosshair, independent of the keyboard-driven character.
+addEventListener('blur', () => { Input.keys.clear(); Touch.reset(); App.onLocalInput(); });
+
+// Mouse or pen = crosshair, independent of the character. Touch is handled below.
 const cvEl = document.getElementById('cv');
-const toArena = (ev) => { const r = cvEl.getBoundingClientRect(); return [(ev.clientX - r.left) / View.scale, (ev.clientY - r.top) / View.scale]; };
-cvEl.addEventListener('mousemove', (ev) => {
-  if (!View.game) return;
-  const [x, y] = toArena(ev); View.mouse = [x, y]; Input.cx = Math.round(x); Input.cy = Math.round(y);
-  App.onLocalInput();
-});
-cvEl.addEventListener('mouseleave', () => { View.mouse = null; });
-cvEl.addEventListener('mousedown', (ev) => {
-  if (!View.game || ev.button !== 0) return;
-  Sfx.unlock(); ev.preventDefault();
-  const [x, y] = toArena(ev); View.fire(x, y);
+cvEl.addEventListener('pointermove', (ev) => { if (View.game && ev.pointerType !== 'touch') Input.aim(...View.toArena(ev)); });
+cvEl.addEventListener('pointerleave', (ev) => { if (ev.pointerType !== 'touch') View.mouse = null; });
+cvEl.addEventListener('pointerdown', (ev) => {
+  if (!View.game || ev.pointerType === 'touch' || ev.button !== 0) return;
+  ev.preventDefault();
+  View.fire(...View.toArena(ev));
 });
 cvEl.addEventListener('contextmenu', (ev) => { if (View.game) ev.preventDefault(); });
+
+// Touch, anywhere on screen: drag = thumbstick (further = run), tap = aim, double tap = shoot.
+// While one thumb holds the stick, a second finger can tap, or drag the crosshair.
+const Touch = {
+  live: new Map(), stickId: null, lastTap: null,
+  down(ev) {
+    document.body.classList.add('touch');
+    this.live.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, at: performance.now(), dragging: false });
+  },
+  move(ev) {
+    const p = this.live.get(ev.pointerId); if (!p) return;
+    const dx = ev.clientX - p.x, dy = ev.clientY - p.y, d = Math.hypot(dx, dy);
+    if (!p.dragging) {
+      if (d < TUNABLES.touchDragPx) return;
+      p.dragging = true;
+      if (this.stickId === null) { this.stickId = ev.pointerId; UI.stick(p.x, p.y); }
+    }
+    if (ev.pointerId !== this.stickId) { Input.aim(...View.toArena(ev)); return; }
+    const part = (v) => (Math.abs(v) > d * Math.sin(Math.PI / 8) ? Math.sign(v) : 0); // snaps to the 8 shared directions
+    Input.stick = d < TUNABLES.touchDragPx ? { x: 0, y: 0, run: 0 } : { x: part(dx), y: part(dy), run: d > TUNABLES.touchRunPx ? 1 : 0 };
+    const reach = Math.min(1, TUNABLES.touchRunPx / Math.max(1, d));
+    UI.stick(p.x, p.y, dx * reach, dy * reach, Input.stick.run);
+    App.onLocalInput();
+  },
+  up(ev, cancelled) {
+    const p = this.live.get(ev.pointerId); if (!p) return;
+    this.live.delete(ev.pointerId);
+    if (ev.pointerId === this.stickId) { this.stickId = null; Input.stick = null; UI.stick(null); App.onLocalInput(); return; }
+    const now = performance.now();
+    if (cancelled || p.dragging || now - p.at > TUNABLES.touchTapMs) return;
+    const L = this.lastTap, twice = L && now - L.at < TUNABLES.touchDoubleTapMs && Math.hypot(L.x - ev.clientX, L.y - ev.clientY) < TUNABLES.touchDoubleTapPx;
+    this.lastTap = twice ? null : { x: ev.clientX, y: ev.clientY, at: now };
+    // Fingers are blunt: a tap snaps to the nearest character within reach, never your own.
+    const at = View.snap(...View.toArena(ev), TUNABLES.touchSnapPx / View.scale);
+    Input.aim(...at);
+    if (twice) View.fire(...at);
+  },
+  reset() { this.live.clear(); this.stickId = null; this.lastTap = null; Input.stick = null; UI.stick(null); },
+};
+const onStage = (ev) => View.game && ev.pointerType === 'touch' && !ev.target.closest('button, a, #ddgd-menu');
+addEventListener('pointerdown', (ev) => { if (onStage(ev)) Touch.down(ev); });
+addEventListener('pointermove', (ev) => { if (View.game) Touch.move(ev); });
+addEventListener('pointerup', (ev) => { if (View.game) Touch.up(ev); });
+addEventListener('pointercancel', (ev) => { if (View.game) Touch.up(ev, true); });
 
 // ---------------------------------------------------------------- Transport
 // Interface: host -> { send(pid,msg), broadcast(msg), peers(), close() }; client -> { send(msg), close() }.
@@ -350,26 +399,52 @@ class ClientSession {
 // ---------------------------------------------------------------- View (canvas + HUD)
 const View = {
   cv: $('#cv'), ctx: $('#cv').getContext('2d'), scale: 1, dpr: 1, sizeKey: '',
-  game: null, attract: null, toastUntil: 0, mouse: null, frame: null,
+  game: null, attract: null, toastUntil: 0, mouse: null, frame: null, rot: false, up: [0, -1], right: [1, 0], hudH: 0, keysH: 0,
 
   resize() {
     const W = innerWidth, H = innerHeight, dpr = window.devicePixelRatio || 1;
     const T = this.game ? this.game.T : TUNABLES;
-    const key = [W, H, dpr, !!this.game, T.arenaW, T.arenaH].join();
+    const key = [W, H, dpr, !!this.game, T.arenaW, T.arenaH, this.hudH, this.keysH].join();
     if (key === this.sizeKey) return;
     this.sizeKey = key;
+    // Portrait screens turn the arena a quarter turn (its right edge points down) so it fills the phone.
+    this.rot = !!this.game && H > W * 1.1;
+    this.up = this.rot ? [-1, 0] : [0, -1]; this.right = this.rot ? [0, -1] : [1, 0];
+    const aw = this.rot ? T.arenaH : T.arenaW, ah = this.rot ? T.arenaW : T.arenaH;
     let s, top;
     if (this.game) {
-      s = Math.min(W / T.arenaW, (H - FX.hudTop - FX.hudBottom) / T.arenaH);
-      top = FX.hudTop + (H - FX.hudTop - FX.hudBottom - T.arenaH * s) / 2;
+      const hudTop = Math.max(FX.hudTop, this.hudH + 6), hudBottom = Math.max(FX.hudBottom, this.keysH + 20);
+      s = Math.min(W / aw, (H - hudTop - hudBottom) / ah);
+      top = hudTop + (H - hudTop - hudBottom - ah * s) / 2;
     } else {
-      s = Math.max(W / T.arenaW, H / T.arenaH);
-      top = (H - T.arenaH * s) / 2;
+      s = Math.max(W / aw, H / ah);
+      top = (H - ah * s) / 2;
     }
-    const cw = T.arenaW * s, ch = T.arenaH * s;
+    const cw = aw * s, ch = ah * s;
     Object.assign(this.cv.style, { width: cw + 'px', height: ch + 'px', left: (W - cw) / 2 + 'px', top: top + 'px' });
     this.cv.width = Math.round(cw * dpr); this.cv.height = Math.round(ch * dpr);
     this.scale = s; this.dpr = dpr;
+  },
+  toArena(ev) {
+    const r = this.cv.getBoundingClientRect(), x = (ev.clientX - r.left) / this.scale, y = (ev.clientY - r.top) / this.scale;
+    return this.rot ? [y, this.game.T.arenaH - x] : [x, y];
+  },
+  /** Arena coordinates for everything drawn after this. */
+  project(T) {
+    const k = this.dpr * this.scale;
+    if (this.rot) this.ctx.setTransform(0, k, -k, 0, T.arenaH * k, 0); else this.ctx.setTransform(k, 0, 0, k, 0, 0);
+  },
+  /** Label font that never drops below its size in screen px on small screens. */
+  font(px) { return `700 ${px / Math.min(1, this.scale)}px ui-monospace, Menlo, Consolas, monospace`; },
+  /** Upright text at an arena point, offset (dx, dy) in screen directions. */
+  label(text, x, y, dx = 0, dy = 0) {
+    const ctx = this.ctx;
+    ctx.save(); ctx.translate(x, y); if (this.rot) ctx.rotate(-Math.PI / 2);
+    ctx.fillText(String(text), dx, dy); ctx.restore();
+  },
+  snap(x, y, reach) {
+    const g = this.game, fr = this.frame, i = fr ? hitTest(fr.ents, x, y, reach, g.you) : -1;
+    return i < 0 ? [x, y] : [fr.ents[i].x, fr.ents[i].y];
   },
 
   startGame(info, role) {
@@ -381,7 +456,7 @@ const View = {
       snaps: [], fx: [], end: null, lastCount: null,
       delay: role === 'host' ? (1000 / T.tickRate) * NET.hostInterpMult : T.interpDelayMs,
     };
-    this.attract = null; this.mouse = null; this.frame = null;
+    this.attract = null; this.mouse = null; this.frame = null; Touch.reset();
     UI.show('game'); UI.banner(null);
     this.resize();
   },
@@ -455,7 +530,8 @@ const View = {
 
   drawWorld(o) {
     const { T, mode, ents, now } = o, ctx = this.ctx, r = T.charRadius;
-    ctx.setTransform(this.dpr * this.scale, 0, 0, this.dpr * this.scale, 0, 0);
+    const [ux, uy] = this.up, [rx, ry] = this.right;
+    this.project(T);
     ctx.fillStyle = FX.ground; ctx.fillRect(0, 0, T.arenaW, T.arenaH);
     ctx.strokeStyle = FX.tile; ctx.lineWidth = 1;
     ctx.beginPath();
@@ -491,16 +567,20 @@ const View = {
     ents.forEach((e, i) => {
       if (!e.alive) return;
       const hz = e.running ? FX.runBobHz : FX.bobHz;
-      const bob = e.moving ? -Math.abs(Math.sin(t * hz + i * 1.7)) * FX.bobAmp : 0;
+      const bob = e.moving ? Math.abs(Math.sin(t * hz + i * 1.7)) * FX.bobAmp : 0;
+      const bx = e.x + ux * bob, by = e.y + uy * bob;
       const [dx, dy] = DIRS[e.dir];
-      ctx.fillStyle = FX.body; ctx.beginPath(); ctx.arc(e.x, e.y + bob, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = FX.body; ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = FX.notch; ctx.beginPath();
-      ctx.arc(e.x + dx * r * FX.notchOffset, e.y + bob + dy * r * FX.notchOffset, r * FX.notchSize, 0, Math.PI * 2); ctx.fill();
+      ctx.arc(bx + dx * r * FX.notchOffset, by + dy * r * FX.notchOffset, r * FX.notchSize, 0, Math.PI * 2); ctx.fill();
       const n = e.pips || (e.claimed ? e.claimed.size : 0);
       if (n > 0) {
         ctx.fillStyle = FX.accent;
-        const x0 = e.x - ((n - 1) * FX.pipGap) / 2, py = e.y + bob - r - FX.pipLift;
-        for (let k = 0; k < n; k++) { ctx.beginPath(); ctx.arc(x0 + k * FX.pipGap, py, FX.pipR, 0, Math.PI * 2); ctx.fill(); }
+        const lift = r + FX.pipLift;
+        for (let k = 0; k < n; k++) {
+          const off = (k - (n - 1) / 2) * FX.pipGap;
+          ctx.beginPath(); ctx.arc(bx + ux * lift + rx * off, by + uy * lift + ry * off, FX.pipR, 0, Math.PI * 2); ctx.fill();
+        }
       }
     });
 
@@ -509,13 +589,13 @@ const View = {
       ctx.strokeStyle = FX.accent; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(e.x, e.y, r + 5, 0, Math.PI * 2); ctx.stroke();
     }
     if (o.reveal) {
-      ctx.font = '700 12px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'center';
+      ctx.font = this.font(12); ctx.textAlign = 'center';
       o.reveal.forEach(([eid, name], i) => {
         const e = ents[eid]; if (!e) return;
         const col = FX.revealColors[i % FX.revealColors.length];
         ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.setLineDash(e.alive ? [] : [4, 4]);
         ctx.beginPath(); ctx.arc(e.x, e.y, r + 7, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-        ctx.fillStyle = col; ctx.fillText(String(name), e.x, e.y - r - 12);
+        ctx.fillStyle = col; this.label(name, e.x, e.y, 0, -r - 12);
       });
     }
     if (o.fx) this.drawFx(o, now);
@@ -524,7 +604,7 @@ const View = {
 
   drawCross(o) {
     const ctx = this.ctx, g = this.game, R = FX.crossR;
-    ctx.font = '700 11px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+    ctx.font = this.font(11); ctx.textAlign = 'left';
     o.cross.forEach((c, i) => {
       if (!c.present || !g.roster[i]) return;
       const [pid, name] = g.roster[i], mine = pid === g.pid;
@@ -536,7 +616,7 @@ const View = {
       ctx.moveTo(x - R, y); ctx.lineTo(x - R * 0.35, y); ctx.moveTo(x + R * 0.35, y); ctx.lineTo(x + R, y);
       ctx.moveTo(x, y - R); ctx.lineTo(x, y - R * 0.35); ctx.moveTo(x, y + R * 0.35); ctx.lineTo(x, y + R);
       ctx.stroke();
-      ctx.fillStyle = col; ctx.fillText(String(name) + (c.alive ? '' : ' (shot)'), x + R + 3, y - R + 2);
+      ctx.fillStyle = col; this.label(String(name) + (c.alive ? '' : ' (shot)'), x, y, R + 3, 2 - R);
       ctx.globalAlpha = 1;
     });
   },
@@ -579,7 +659,7 @@ const View = {
       if (n !== g.lastCount) { g.lastCount = n; if (n > 0) Sfx.play('tick'); }
       const ctx = this.ctx;
       ctx.font = '700 96px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = FX.accent; ctx.fillText(String(Math.max(1, n)), g.T.arenaW / 2, g.T.arenaH / 2);
+      ctx.fillStyle = FX.accent; this.label(Math.max(1, n), g.T.arenaW / 2, g.T.arenaH / 2);
       ctx.textBaseline = 'alphabetic';
     }
     UI.hud(g, fr);
@@ -616,6 +696,13 @@ const UI = {
     const h = document.createElement('h2'); h.textContent = title; b.appendChild(h);
     for (const l of lines || []) { const p = document.createElement('div'); p.textContent = l || ' '; b.appendChild(p); }
     b.classList.remove('hidden');
+  },
+  /** Thumbstick under the finger: origin, knob offset, running. No arguments hides it. */
+  stick(x, y, dx = 0, dy = 0, run) {
+    const el = $('#stick');
+    el.classList.toggle('hidden', x == null); if (x == null) return;
+    el.style.left = x + 'px'; el.style.top = y + 'px'; el.classList.toggle('run', !!run);
+    el.firstElementChild.style.transform = `translate(${dx}px, ${dy}px)`;
   },
   scores(list) { if (this.lobby && Array.isArray(list)) this.lobby.players = list; },
   lobbyState(s, isHost) {
@@ -670,26 +757,26 @@ const UI = {
     set('#hudMode', g.mode.name);
     const tl = Math.ceil(fr.tl);
     set('#hudTime', Math.floor(tl / 60) + ':' + String(tl % 60).padStart(2, '0'));
-    set('#hudScores', ((this.lobby && this.lobby.players) || []).map(([, n, s]) => n + ' ' + s).join('  ·  '));
     const me = fr.me;
-    let status = 'Spectating. You join next round.';
+    let status = 'Watching. You join next round.';
     if (me) {
-      status = (me.alive ? 'You: alive' : 'You: shot') + ' · ' + (me.bullets > 0 ? me.bullets + ' bullet' + (me.bullets > 1 ? 's' : '') : 'no bullet');
-      if (g.statues.length) status += ' · statues ' + g.statues.map((_, i) => (me.claimed.includes(i) ? '◆' : '◇')).join('');
+      status = (me.alive ? '' : 'Shot · ') + (me.bullets > 0 ? me.bullets + ' bullet' + (me.bullets > 1 ? 's' : '') : 'no bullet');
+      if (g.statues.length) status += ' · ' + g.statues.map((_, i) => (me.claimed.includes(i) ? '◆' : '◇')).join('');
     }
     set('#hudStatus', status);
     const rows = fr.cross.map((c, i) => [i, c]).filter(([i, c]) => c.present && g.roster[i]);
-    const key = rows.map(([i, c]) => i + ':' + c.alive + c.bullet).join('|');
+    const score = new Map(((this.lobby && this.lobby.players) || []).map(([id, , pts]) => [id, pts]));
+    const key = rows.map(([i, c]) => [i, c.alive, c.bullet, score.get(g.roster[i][0])].join()).join('|');
     if (this.hudCache.roster !== key) {
       this.hudCache.roster = key;
       const ul = $('#hudRoster'); ul.replaceChildren();
       for (const [i, c] of rows) {
-        const li = document.createElement('li');
+        const [pid, name] = g.roster[i], li = document.createElement('li');
         const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = FX.revealColors[i % FX.revealColors.length];
-        const nm = document.createElement('span'); nm.textContent = g.roster[i][1] + (g.roster[i][0] === g.pid ? ' (you)' : '');
-        if (!c.alive) nm.className = 'dead';
-        const bl = document.createElement('span'); bl.className = 'bl'; bl.textContent = c.bullet ? '● loaded' : '○ spent';
-        li.append(sw, nm, bl); ul.appendChild(li);
+        const nm = document.createElement('span'); nm.textContent = name + (pid === g.pid ? ' (you)' : ''); if (!c.alive) nm.className = 'dead';
+        const pts = document.createElement('b'); pts.textContent = score.get(pid) || 0;
+        const bl = document.createElement('span'); bl.className = 'bl' + (c.bullet ? ' on' : ''); bl.title = c.bullet ? 'has a bullet' : 'bullet spent';
+        li.append(sw, nm, pts, bl); ul.appendChild(li);
       }
     }
   },
@@ -753,6 +840,10 @@ $('#btnCopy').addEventListener('click', async () => {
 });
 addEventListener('beforeunload', () => App.leave(true));
 addEventListener('resize', () => { View.sizeKey = ''; });
+if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+// The arena sits between the HUD and the key hints, however many lines those wrap to.
+new ResizeObserver(() => { View.hudH = $('#hud').offsetHeight; View.keysH = $('#hudKeys').offsetHeight; }).observe($('#hud'));
+new ResizeObserver(() => { View.keysH = $('#hudKeys').offsetHeight; }).observe($('#hudKeys'));
 
 function frame(now) {
   requestAnimationFrame(frame);

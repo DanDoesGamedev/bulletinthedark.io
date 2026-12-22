@@ -32,6 +32,17 @@ flowchart LR
 - A client's own pick of target is accepted if it was within `shotValidateRadius` of the shot (favour the shooter).
 - A player who leaves mid-round becomes an NPC.
 
+### Controls
+
+| | Keyboard + mouse | Touch |
+|---|---|---|
+| Move | WASD / arrows | drag anywhere (8 directions, same as NPCs) |
+| Run | Shift | drag further |
+| Aim | mouse | tap, or drag a second finger |
+| Shoot | click | double tap |
+
+Portrait screens draw the arena turned a quarter turn, so Race runs downwards.
+
 ## 3. Content as data
 
 | File | One row is | Key fields |
@@ -48,6 +59,9 @@ flowchart LR
 | `npcWalk*`, `npcIdle*`, `npcRun*` | how long NPCs do each thing, and how often |
 | `shotTolerance` | extra px around a character that still counts as a hit |
 | `raceEastBias` | chance an NPC decision points toward the finish |
+| `touchDragPx`, `touchRunPx` | finger travel (screen px) before the stick starts, and before it runs |
+| `touchTapMs`, `touchDoubleTap*` | what counts as a tap and a double tap |
+| `touchSnapPx` | a tap snaps to the nearest character this close (screen px) |
 | `selfMarker` | 1 = private ring on your own character |
 
 ## 4. Screens

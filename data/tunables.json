@@ -10,5 +10,7 @@
   "raceStartFrac": 0.14, "raceFinishFrac": 0.9, "raceEastBias": 0.6,
   "statueRadius": 20,
   "tickRate": 30, "snapshotRate": 20, "interpDelayMs": 100,
-  "selfMarker": 1
+  "selfMarker": 1,
+  "touchDragPx": 10, "touchRunPx": 60, "touchTapMs": 300,
+  "touchDoubleTapMs": 350, "touchDoubleTapPx": 44, "touchSnapPx": 24
 }
