@@ -1,0 +1,20 @@
+[
+  {
+    "id": "commands", "name": "Crowd commands",
+    "blurb": "Now and then an order is called: freeze, run, or walk one way. The crowd obeys after a moment. Don't be the one who doesn't.",
+    "commands": [
+      { "text": "Freeze", "move": false },
+      { "text": "Run", "move": true, "run": true },
+      { "text": "Walk {dir}", "move": true, "dir": 6 },
+      { "text": "Walk {dir}", "move": true, "dir": 2 }
+    ]
+  },
+  {
+    "id": "armoury", "name": "Armoury",
+    "blurb": "A crate turns up. Whoever stands by it for two seconds takes a bullet. NPCs loiter there too."
+  },
+  {
+    "id": "walls", "name": "Closing walls",
+    "blurb": "The arena shrinks through the round and pushes everyone together."
+  }
+]

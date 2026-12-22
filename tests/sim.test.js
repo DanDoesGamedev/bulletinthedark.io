@@ -60,3 +60,59 @@ test('blackout: last player standing wins, and only with two or more players', (
   const solo = round(MODES.blackout, { players: ['a'] });
   solo.step(DT, new Map()); assert.equal(solo.over, null);
 });
+
+const ADDONS = json('addons');
+const addon = (id) => [ADDONS.find((a) => a.id === id)];
+const run = (sim, secs, inputs = new Map()) => { for (let i = 0; i < secs / DT && !sim.over; i++) sim.step(DT, inputs); };
+const withAddon = (id, mode, tun = {}, players = ['a', 'b']) => {
+  const sim = new Sim({ tun: { ...TUN, countdownSeconds: 0, ...tun }, mode, addons: addon(id), playerIds: players, seed: 3 });
+  sim.step(DT, new Map()); return sim;
+};
+
+test('crowd commands: every NPC obeys each command within the delay, then wanders again', () => {
+  const list = ADDONS[0].commands;
+  for (let i = 0; i < list.length; i++) {
+    const sim = withAddon('commands', MODES.blackout);
+    sim.cmdWait = 0; sim.step(DT, new Map()); sim.cmd.i = i;
+    run(sim, TUN.commandDelayMax + 0.1);
+    for (const e of sim.ents.filter((n) => n.kind === 'npc')) {
+      assert.equal(e.moving, list[i].move); assert.equal(e.running, !!list[i].run);
+      if (list[i].dir != null) assert.equal(e.dir, list[i].dir);
+    }
+    run(sim, TUN.commandSeconds + 2);
+    assert.equal(sim.cmd, null);
+    assert.ok(new Set(sim.ents.map((e) => e.dir)).size > 2);
+  }
+});
+
+test('armoury: standing at the crate gives a spent player a bullet, never more than the round allows', () => {
+  const sim = withAddon('armoury', MODES.blackout, { npcCount: 0 });
+  sim.bullets.set('a', 0); sim.bullets.set('b', 0);
+  run(sim, TUN.crateEvery + 0.2);
+  assert.ok(sim.crate, 'a crate appears, and no bullets left does not end the round');
+  const { x, y } = sim.crate; Object.assign(ent(sim, 'a'), { x, y }); Object.assign(ent(sim, 'b'), { x: x > 480 ? 20 : 900, y });
+  run(sim, TUN.crateHold + 0.2);
+  assert.equal(sim.crate, null); assert.equal(sim.bullets.get('a'), 1); assert.equal(sim.bullets.get('b'), 0);
+});
+
+test('armoury: NPCs loiter at crates and sometimes use them up', () => {
+  const sim = withAddon('armoury', MODES.blackout, { roundSeconds: 600 });
+  let visits = 0, taken = 0;
+  for (let i = 0; i < 200 / DT; i++) {
+    sim.step(DT, new Map());
+    if (sim.crate && sim.ents.some((e) => e.kind === 'npc' && e.hold > 0.5)) visits++;
+    taken += sim.events.splice(0).filter((e) => e.k === 'reload').length;
+  }
+  assert.ok(visits > 0); assert.ok(taken > 0);
+});
+
+test('closing walls: everyone ends inside, and every goal stays reachable', () => {
+  for (const mode of Object.values(MODES)) {
+    const sim = withAddon('walls', mode, { roundSeconds: 20 });
+    run(sim, 19.5);
+    const [l, t, r, b] = sim.box;
+    for (const e of sim.ents) assert.ok(!e.alive || (e.x >= l && e.x <= r && e.y >= t && e.y <= b), mode.id);
+    for (const [x, y] of sim.statues) assert.ok(x > l && x < r && y > t && y < b, 'statue walled off');
+    if (mode.win === 'finish') assert.ok(sim.finishX < r);
+  }
+});

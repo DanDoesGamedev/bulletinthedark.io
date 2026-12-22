@@ -2,7 +2,7 @@
 import { DIRS, hitTest, Sim } from './sim.js';
 
 const json = (name) => fetch(new URL(`../data/${name}.json`, import.meta.url)).then((r) => r.json());
-const [TUNABLES, LOBBY_SETTINGS, MODE_ROWS, FX] = await Promise.all(['tunables', 'lobby-settings', 'modes', 'fx'].map(json));
+const [TUNABLES, LOBBY_SETTINGS, MODE_ROWS, ADDONS, FX] = await Promise.all(['tunables', 'lobby-settings', 'modes', 'addons', 'fx'].map(json));
 const MODES = Object.fromEntries(MODE_ROWS.map((m) => [m.id, m]));
 const DEFAULT_MODE = MODE_ROWS[0].id;
 const $ = (s) => document.querySelector(s);
@@ -49,6 +49,9 @@ const Sfx = {
       case 'kill': this.tone(160, 0.25, 'sawtooth', 0.12, 50); break;
       case 'pulse': this.tone(880, 0.2, 'sine', 0.025); this.tone(1320, 0.25, 'sine', 0.018, null, 0.06); break;
       case 'tick': this.tone(440, 0.08, 'square', 0.05); break;
+      case 'command': this.tone(330, 0.16, 'square', 0.06); this.tone(247, 0.26, 'square', 0.06, null, 0.17); break;
+      case 'crate': this.tone(196, 0.12, 'triangle', 0.09, 98); this.noise(0.1, 0.35, 500); break;
+      case 'reload': this.noise(0.05, 0.6, 2400); this.tone(1200, 0.05, 'square', 0.03, null, 0.09); break;
       case 'go': this.tone(880, 0.18, 'square', 0.06); break;
       case 'win': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.08, null, i * 0.11)); break;
       case 'lose': [392, 330, 262].forEach((f, i) => this.tone(f, 0.25, 'triangle', 0.07, null, i * 0.14)); break;
@@ -217,6 +220,7 @@ class HostSession {
     this.players = new Map([[HOST_ID, { name, score: 0 }]]);
     const m = store.get('bitd.mode', DEFAULT_MODE); this.modeId = MODES[m] ? m : DEFAULT_MODE;
     this.tun = loadTun();
+    const on = store.get('bitd.addons', '').split(','); this.addons = ADDONS.map((a) => a.id).filter((id) => on.includes(id));
     this.inputs = new Map(); this.sim = null; this.ticker = null; this.endTimer = null; this.ending = false;
     this.last = 0; this.snapAcc = 0; this.seen = new Map();
     this.reaper = setInterval(() => this.reapSilent(), NET.lobbyPingMs);
@@ -261,7 +265,7 @@ class HostSession {
   }
   lobbyState() {
     return {
-      t: 'lobby', code: this.code, mode: this.modeId, tun: this.tun, inGame: !!this.sim,
+      t: 'lobby', code: this.code, mode: this.modeId, addons: this.addons, tun: this.tun, inGame: !!this.sim,
       players: [...this.players].map(([id, p]) => [id, p.name, p.score]),
     };
   }
@@ -271,6 +275,10 @@ class HostSession {
     UI.lobbyState(Object.assign({ you: HOST_ID }, s), true);
   }
   setMode(id) { if (MODES[id]) { this.modeId = id; store.set('bitd.mode', id); this.broadcastLobby(); } }
+  setAddon(id, on) {
+    this.addons = ADDONS.map((a) => a.id).filter((a) => (a === id ? on : this.addons.includes(a)));
+    store.set('bitd.addons', this.addons.join()); this.broadcastLobby();
+  }
   setTun(key, val) { this.tun[key] = val; saveTun(this.tun); this.broadcastLobby(); }
   resetTun() { this.tun = Object.assign({}, TUNABLES); saveTun(this.tun); this.broadcastLobby(); }
   startMatch() { for (const p of this.players.values()) p.score = 0; this.startRound(); }
@@ -282,7 +290,7 @@ class HostSession {
   }
   startRound() {
     this.ending = false;
-    this.sim = new Sim({ tun: Object.assign({}, this.tun), mode: MODES[this.modeId], playerIds: [...this.players.keys()] });
+    this.sim = new Sim({ tun: Object.assign({}, this.tun), mode: MODES[this.modeId], addons: ADDONS.filter((a) => this.addons.includes(a.id)), playerIds: [...this.players.keys()] });
     const info = this.startInfo();
     for (const pid of this.tr.peers()) {
       if (!this.players.has(pid)) continue;
@@ -533,7 +541,7 @@ const View = {
       cross.push({ x: cx, y: cy, alive: !!(f & 1), bullet: !!(f & 2), present: !!(f & 4) });
     }
     const last = S[S.length - 1];
-    return { ents, cross, corpses: Array.isArray(b.s.c) ? b.s.c : [], ph: b.s.ph, pt: +b.s.pt || 0, tl: +b.s.tl || 0, me: last.me };
+    return { ents, cross, corpses: Array.isArray(b.s.c) ? b.s.c : [], box: b.s.b, cmd: Number.isInteger(b.s.cm) ? b.s.cm : -1, crate: b.s.cr, ph: b.s.ph, pt: +b.s.pt || 0, tl: +b.s.tl || 0, me: last.me };
   },
 
   drawWorld(o) {
@@ -554,6 +562,7 @@ const View = {
         for (let c = 0; c < 2; c++) if ((row + c) % 2 === 0) { ctx.fillStyle = FX.finishA; ctx.fillRect(o.finishX + c * sq, y, sq, sq); }
       }
     }
+    if (o.crate) this.drawCrate(o);
     const claimed = new Set((o.me && o.me.claimed) || []);
     (o.statues || []).forEach(([sx, sy], i) => {
       const R = T.statueRadius * FX.statueDraw;
@@ -593,6 +602,7 @@ const View = {
     });
 
     if (o.dark) this.drawDark(o, now);
+    if (o.box) this.drawWalls(o);
 
     if (o.self != null && ents[o.self] && ents[o.self].alive) {
       const e = ents[o.self];
@@ -612,6 +622,22 @@ const View = {
     if (o.cross) this.drawCross(o);
   },
 
+  drawCrate(o) {
+    const ctx = this.ctx, [x, y, k] = o.crate, R = o.T.crateRadius, h = R * 0.42;
+    ctx.strokeStyle = FX.crate; ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = FX.crate; ctx.fillRect(x - h, y - h, h * 2, h * 2);
+    ctx.strokeStyle = FX.ground; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x - h, y - h); ctx.lineTo(x + h, y + h); ctx.moveTo(x + h, y - h); ctx.lineTo(x - h, y + h); ctx.stroke();
+    if (k > 0) { ctx.strokeStyle = FX.accent; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); ctx.stroke(); }
+  },
+
+  /** Everything outside the closing walls is out of bounds. */
+  drawWalls(o) {
+    const ctx = this.ctx, { T } = o, r = T.charRadius, l = o.box[0] - r, t = o.box[1] - r, w = o.box[2] + r - l, h = o.box[3] + r - t;
+    ctx.fillStyle = FX.dark; ctx.beginPath(); ctx.rect(0, 0, T.arenaW, T.arenaH); ctx.rect(l, t, w, h); ctx.fill('evenodd');
+    ctx.strokeStyle = FX.danger; ctx.lineWidth = 2; ctx.strokeRect(l, t, w, h);
+  },
+
   /** Darkness with a hole at every crosshair, plus a brief flash where a shot landed. */
   drawDark(o, now) {
     const D = this.darkCv || (this.darkCv = document.createElement('canvas')), main = this.ctx, d = D.getContext('2d');
@@ -625,6 +651,7 @@ const View = {
       d.fillStyle = g; d.beginPath(); d.arc(x, y, r, 0, Math.PI * 2); d.fill();
     };
     o.cross.forEach((c, i) => { if (c.present) hole(...this.crossAt(c, i), o.T.torchRadius, 1); });
+    if (o.crate) hole(o.crate[0], o.crate[1], o.T.crateRadius * 2, 1); // the crate has its own lamp
     for (const f of this.game.fx) if (f.k === 'shot' && now >= f.t0) hole(f.x, f.y, o.T.torchRadius * FX.flashScale, Math.max(0, 1 - (now - f.t0) / (FX.shotSec * 1000)));
     main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.globalAlpha = o.dark; main.drawImage(D, 0, 0); main.restore();
   },
@@ -650,7 +677,7 @@ const View = {
 
   drawFx(o, now) {
     const ctx = this.ctx, T = o.T, g = this.game;
-    const dur = { shot: FX.shotSec, kill: FX.killSec, pulse: FX.pulseSec, go: 0, over: 0 };
+    const dur = { shot: FX.shotSec, kill: FX.killSec, pulse: FX.pulseSec, reload: FX.pulseSec };
     g.fx = g.fx.filter((f) => now < f.t0 + (dur[f.k] || 0) * 1000 + 1);
     for (const f of g.fx) {
       if (now < f.t0) continue;
@@ -663,6 +690,8 @@ const View = {
         ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y, T.charRadius * (1 + 2.5 * p), 0, Math.PI * 2); ctx.stroke();
       } else if (f.k === 'kill') {
         ctx.strokeStyle = FX.danger; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y, T.charRadius * (1 + 2 * p), 0, Math.PI * 2); ctx.stroke();
+      } else if (f.k === 'reload') {
+        ctx.strokeStyle = FX.accent; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y, T.crateRadius * (1 + 0.5 * p), 0, Math.PI * 2); ctx.stroke();
       } else if (f.k === 'pulse' && o.statues[f.i]) {
         const [sx, sy] = o.statues[f.i];
         ctx.globalAlpha *= FX.pulseAlpha;
@@ -678,7 +707,7 @@ const View = {
     if (!fr) { this.ctx.setTransform(1, 0, 0, 1, 0, 0); this.ctx.fillStyle = FX.ground; this.ctx.fillRect(0, 0, this.cv.width, this.cv.height); return; }
     this.drawWorld({
       T: g.T, mode: g.mode, ents: fr.ents, corpses: fr.corpses, statues: g.statues, startX: g.startX, finishX: g.finishX,
-      me: fr.me, now, fx: true, cross: fr.cross, myColour: this.colourOf(g.pid), reveal: g.end ? g.end.reveal : null,
+      me: fr.me, now, fx: true, cross: fr.cross, box: fr.box, crate: fr.crate, myColour: this.colourOf(g.pid), reveal: g.end ? g.end.reveal : null,
       dark: g.mode.dark && !g.end ? (fr.ph === 'countdown' ? Math.max(0, 1 - fr.pt / FX.lightsOutSec) : 1) : 0,
       self: g.T.selfMarker && g.you >= 0 && !g.end ? g.you : null,
     });
@@ -690,8 +719,16 @@ const View = {
       ctx.fillStyle = FX.accent; this.label(Math.max(1, n), g.T.arenaW / 2, g.T.arenaH / 2);
       ctx.textBaseline = 'alphabetic';
     }
+    UI.call(fr.cmd >= 0 && !g.end ? this.commandText(fr.cmd) : '');
     UI.hud(g, fr);
     if (this.toastUntil && now > this.toastUntil) { this.toastUntil = 0; if (!g.end) UI.banner(null); }
+  },
+
+  commandText(i) {
+    const c = ADDONS.find((a) => a.id === 'commands').commands[i]; if (!c) return '';
+    if (c.dir == null) return c.text;
+    const [x, y] = DIRS[c.dir], across = x * this.right[0] + y * this.right[1], upward = x * this.up[0] + y * this.up[1];
+    return c.text.replace('{dir}', upward > 0.5 ? 'up \u2191' : upward < -0.5 ? 'down \u2193' : across > 0 ? 'right \u2192' : 'left \u2190');
   },
 
   drawAttract(now) {
@@ -711,7 +748,7 @@ const UI = {
   show(which) {
     for (const id of ['menu', 'lobby']) $('#' + id).classList.toggle('hidden', id !== which);
     const game = which === 'game';
-    $('#hud').classList.toggle('hidden', !game); $('#hudKeys').classList.toggle('hidden', !game);
+    $('#hud').classList.toggle('hidden', !game); if (!game) this.call(''); $('#hudKeys').classList.toggle('hidden', !game);
     document.body.classList.toggle('ingame', game);
     if (!game) { this.banner(null); View.game = null; }
     View.sizeKey = '';
@@ -732,6 +769,12 @@ const UI = {
     el.style.left = x + 'px'; el.style.top = y + 'px'; el.classList.toggle('run', !!run);
     el.firstElementChild.style.transform = `translate(${dx}px, ${dy}px)`;
   },
+  /** Crowd command, called across the top of the arena. */
+  call(text) {
+    if (this.hudCache.call === text) return;
+    this.hudCache.call = text;
+    const el = $('#call'); el.textContent = text; el.classList.toggle('hidden', !text); el.style.top = View.cv.offsetTop + 10 + 'px';
+  },
   scores(list) { if (this.lobby && Array.isArray(list)) this.lobby.players = list; },
   lobbyState(s, isHost) {
     this.lobby = s; this.isHost = isHost;
@@ -745,18 +788,21 @@ const UI = {
       tag.textContent = [id === HOST_ID ? 'host' : '', id === s.you ? 'you' : '', score ? score + ' pts' : ''].filter(Boolean).join(' · ');
       li.append(n, tag); pl.appendChild(li);
     }
-    const modes = $('#modes');
-    if (!modes.children.length) {
-      for (const m of MODE_ROWS) {
+    const options = (box, type, rows, onChange) => {
+      if (box.children.length) return;
+      for (const m of rows) {
         const lab = document.createElement('label'); lab.className = 'mode';
-        const inp = document.createElement('input'); inp.type = 'radio'; inp.name = 'mode'; inp.value = m.id;
-        inp.addEventListener('change', () => App.host && App.host.setMode(m.id));
+        const inp = document.createElement('input'); inp.type = type; inp.name = box.id; inp.value = m.id;
+        inp.addEventListener('change', () => App.host && onChange(m.id, inp.checked));
         const b = document.createElement('b'); b.textContent = m.name;
         const sp = document.createElement('span'); sp.textContent = m.blurb;
-        lab.append(inp, b, sp); modes.appendChild(lab);
+        lab.append(inp, b, sp); box.appendChild(lab);
       }
-    }
-    for (const inp of modes.querySelectorAll('input')) { inp.checked = inp.value === s.mode; inp.disabled = !isHost; }
+    };
+    options($('#modes'), 'radio', MODE_ROWS, (id) => App.host.setMode(id));
+    options($('#addons'), 'checkbox', ADDONS, (id, on) => App.host.setAddon(id, on));
+    for (const inp of $('#modes').querySelectorAll('input')) { inp.checked = inp.value === s.mode; inp.disabled = !isHost; }
+    for (const inp of $('#addons').querySelectorAll('input')) { inp.checked = (s.addons || []).includes(inp.value); inp.disabled = !isHost; }
     const tw = $('#tunables');
     if (!tw.children.length) {
       for (const { key: k, label, min, max, step } of LOBBY_SETTINGS) {

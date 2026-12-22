@@ -10,6 +10,7 @@
 
 - Every player looks identical to a crowd of AI-controlled NPCs.
 - Modes: **Race**, **Statues** (touch all five) and **Blackout** (last standing, lit only by crosshairs).
+- Add-ons for any mode: crowd commands, a reload crate, closing walls.
 - Host a room and send friends the link. No server needed.
 
 Inspired by *Hidden in Plain Sight*.
@@ -28,7 +29,7 @@ Inspired by *Hidden in Plain Sight*.
 |---|---|
 | Rules core (no DOM, tested) | `js/sim.js` |
 | Networking, drawing, UI | `js/app.js` |
-| Modes, tunables, colours, lobby settings | `data/*.json` |
+| Modes, add-ons, tunables, colours, lobby settings | `data/*.json` |
 | Tests | `npm test` |
 | Design | `specs/design.md` |
 | Decisions (append-only) | `specs/decisions.md` |

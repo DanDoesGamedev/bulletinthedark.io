@@ -32,6 +32,12 @@ flowchart LR
 - A client's own pick of target is accepted if it was within `shotValidateRadius` of the shot (favour the shooter).
 - A player who leaves mid-round becomes an NPC.
 
+### Add-ons (lobby toggles, any mode)
+
+- **Crowd commands:** NPCs obey 0.2-1.0 s after the call. Nothing punishes a player who ignores it, except being seen.
+- **Armoury:** anyone who stands at the crate for 2 s uses it up, NPCs included. Players get a bullet back, up to the round's limit. Running out of bullets no longer ends a Blackout round.
+- **Closing walls:** everyone is pushed inward at the same rate.
+
 ### Controls
 
 | | Keyboard + mouse | Touch |
@@ -47,7 +53,8 @@ Portrait screens draw the arena turned a quarter turn, so Race runs downwards.
 
 | File | One row is | Key fields |
 |---|---|---|
-| `data/modes.json` | a mode | `id`, `name`, `blurb`, `spawn` (startZone, anywhere), `win` (finish, lastAlive, allStatues), `npcBias`, `statues`, `dark` (only crosshairs light the arena) |
+| `data/modes.json` | a mode | `id`, `name`, `blurb`, `spawn` (startZone, anywhere), `win` (finish, lastAlive, allStatues), `npcBias`, `statues`, `dark` (only crosshairs light the arena), `wallsTo` (share of width and height left when the walls finish closing; must keep the goal reachable) |
+| `data/addons.json` | a rule the host can add to any mode | `id`, `name`, `blurb`; Crowd commands also lists its `commands` (`text`, `move`, `run`, `dir`) |
 | `data/lobby-settings.json` | a tunable the host can edit | `key`, `label`, `min`, `max`, `step` |
 | `data/fx.json` | drawing constants and colours | |
 
@@ -59,6 +66,8 @@ Portrait screens draw the arena turned a quarter turn, so Race runs downwards.
 | `npcWalk*`, `npcIdle*`, `npcRun*` | how long NPCs do each thing, and how often |
 | `shotTolerance` | extra px around a character that still counts as a hit |
 | `torchRadius` | Blackout: how far each crosshair lights |
+| `command*` | Crowd commands: gap between calls, how long each lasts, how slowly NPCs react |
+| `crate*` | Armoury: how often, how long it stays, seconds to claim, NPC interest |
 | `raceEastBias` | chance an NPC decision points toward the finish |
 | `touchDragPx`, `touchRunPx` | finger travel (screen px) before the stick starts, and before it runs |
 | `touchTapMs`, `touchDoubleTap*` | what counts as a tap and a double tap |

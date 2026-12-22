@@ -42,11 +42,14 @@ code { color: var(--accent); }
 .mode input { width: 18px; min-height: 0; margin: 4px 0 0; accent-color: var(--accent); }
 .mode b { color: var(--text); }
 .mode span { grid-column: 2; color: var(--muted); font-size: 13px; }
+h2.sub { margin-top: 20px; }
 details { margin-top: 14px; }
 summary { cursor: pointer; color: var(--accent); min-height: 32px; }
 .tun { display: grid; grid-template-columns: 1fr 90px; gap: 6px 10px; align-items: center; margin: 10px 0; font-size: 13px; }
 .tun input { min-height: 34px; padding: 4px 8px; }
-#lobby footer { display: flex; align-items: center; gap: 18px; margin-top: 22px; flex-wrap: wrap; }
+/* Start stays in view however long the options get */
+#lobby { padding-bottom: 0; }
+#lobby footer { position: sticky; bottom: 0; display: flex; align-items: center; gap: 18px; margin-top: 22px; padding: 12px 0; flex-wrap: wrap; background: var(--surface); border-top: 1px solid var(--line); }
 
 /* HUD: one wrapping bar above the arena; js measures it so it never covers play */
 #hud { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top, 0px); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding: 10px 16px 0 64px; pointer-events: none; font-size: 14px; }
@@ -66,9 +69,10 @@ body.ingame canvas#cv { cursor: none; touch-action: none; }
 #hudKeys { position: fixed; left: 16px; right: 16px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); color: var(--muted); font-size: 12px; line-height: 1.35; pointer-events: none; }
 .touches, body.touch .keys { display: none; }
 body.touch .touches { display: inline; }
+#call { position: fixed; left: 50%; transform: translateX(-50%); background: var(--accent); color: var(--accent-ink); font-size: 22px; font-weight: 700; padding: 4px 18px; pointer-events: none; white-space: nowrap; }
 #stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border: 2px solid var(--muted); border-radius: 50%; opacity: 0.4; pointer-events: none; }
 #stick i { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: var(--muted); }
 #stick.run { border-color: var(--accent); } #stick.run i { background: var(--accent); }
 #banner { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--accent); padding: 18px 26px; width: min(420px, calc(100vw - 32px)); text-align: left; }
 #banner h2 { color: var(--accent); font-size: 22px; text-transform: none; letter-spacing: 0; }
-@media (max-width: 640px) { .split, .cols { grid-template-columns: 1fr; } .panel { top: 12px; left: 12px; width: calc(100vw - 24px); max-height: calc(100dvh - 24px); padding: 18px 18px 22px; } #hud { font-size: 12px; } #hud .block { padding: 4px 9px; } #hudRoster { gap: 0 14px; } }
+@media (max-width: 640px) { .split, .cols { grid-template-columns: 1fr; } .panel { top: 12px; left: 12px; width: calc(100vw - 24px); max-height: calc(100dvh - 24px); padding: 18px 18px 22px; } #lobby { padding-bottom: 0; } #hud { font-size: 12px; } #hud .block { padding: 4px 9px; } #hudRoster { gap: 0 14px; } }
