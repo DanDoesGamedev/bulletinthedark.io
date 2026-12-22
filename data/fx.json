@@ -1,6 +1,7 @@
 {
-  "ground": "#17201b", "tile": "#1c2721", "tileSize": 40,
+  "ground": "#17201b", "tile": "#1a241e", "tileSize": 40,
   "body": "#e8e4d8", "notch": "#17201b", "corpse": "#6b5148",
+  "shadow": "rgba(5,8,10,0.45)", "outline": "rgba(15,21,18,0.55)", "stain": "rgba(107,81,72,0.28)", "lamp": "rgba(224,165,38,0.13)",
   "accent": "#e0a526", "danger": "#ff5a43", "zone": "rgba(224,165,38,0.07)", "finishA": "rgba(232,228,216,0.5)",
   "shotSec": 0.35, "pulseSec": 0.7, "pulseAlpha": 0.45, "killSec": 0.4,
   "pipR": 1.6, "pipGap": 4.5, "pipLift": 6,
@@ -9,5 +10,6 @@
   "bobAmp": 1.2, "bobHz": 7, "runBobHz": 12, "notchOffset": 0.55, "notchSize": 0.32, "statueDraw": 0.75,
   "revealColors": ["#e0a526", "#4fc3f7", "#ff5a43", "#9ccc65", "#ce93d8", "#ffb74d", "#4db6ac", "#f06292"],
   "attractNpcs": 42, "attractDim": "rgba(10,14,12,0.35)",
+  "shakeSec": 0.18, "shakePx": 4, "panWidth": 0.6, "lateSec": 10,
   "hudTop": 64, "hudBottom": 30, "toastMs": 1500
 }
