@@ -20,18 +20,22 @@ Inspired by *Hidden in Plain Sight*.
 |---|---|
 | **Status** | Live |
 | **Players** | Online party game (PeerJS) or solo practice |
-| **Stack** | Vanilla JS + canvas, single `index.html` |
+| **Stack** | Vanilla JS modules + canvas, no build step |
 
 ## Development
 
 | Need | Where |
 |---|---|
+| Rules core (no DOM, tested) | `js/sim.js` |
+| Networking, drawing, UI | `js/app.js` |
+| Modes, tunables, colours, lobby settings | `data/*.json` |
+| Tests | `npm test` |
 | Design | `specs/design.md` |
 | Decisions (append-only) | `specs/decisions.md` |
 | Project rules for agents | `CLAUDE.md` |
 | Hub card | `ddgd.json` (synced hourly by the hub) |
 
-Static site with no build step, deployed to GitHub Pages on push to `main`.
+Static site with no build step. Run it from any static server (it fetches `data/*.json`, so opening the file directly won't work). Deployed to GitHub Pages on push to `main`.
 
 ---
 Part of [DanDoesGamedev](https://dandoesgamedev.github.io/) · Built from the [DDGD.io template](https://github.com/DanDoesGamedev/DDGD.io).

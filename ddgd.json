@@ -8,6 +8,9 @@
   "shots": {
     "steps": [
       {
+        "wait": 800
+      },
+      {
         "click": "#btnSolo"
       },
       {
