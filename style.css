@@ -51,11 +51,17 @@ summary { cursor: pointer; color: var(--accent); min-height: 32px; }
 #lobby { padding-bottom: 0; }
 #lobby footer { position: sticky; bottom: 0; display: flex; align-items: center; gap: 18px; margin-top: 22px; padding: 12px 0; flex-wrap: wrap; background: var(--surface); border-top: 1px solid var(--line); }
 
+/* The hub's Quit link and menu button, fitted to this game's panels */
+.ddgd-quit { font: 700 15px/1.5 var(--font); border-color: var(--line); border-radius: 2px; padding: 9px 14px; margin: 18px 0 0; }
+body:not(.ingame) { --ddgd-menu-left: auto; --ddgd-menu-right: 10px; }
+#settings { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0 4px; }
+
 /* HUD: one wrapping bar above the arena; js measures it so it never covers play */
 #hud { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top, 0px); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding: 10px 16px 0 64px; pointer-events: none; font-size: 14px; }
 #hud .block { background: var(--surface); border: 1px solid var(--line); padding: 6px 12px; }
 #hudMode { color: var(--accent); font-weight: 700; }
 #hudTime { font-variant-numeric: tabular-nums; }
+#hudTime.late { color: var(--danger); }
 #hudStatus { color: var(--muted); }
 #hudRoster { list-style: none; margin: 0; display: flex; flex-wrap: wrap; gap: 0 18px; }
 #hudRoster li { display: flex; gap: 7px; align-items: center; }
@@ -73,6 +79,11 @@ body.touch .touches { display: inline; }
 #stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border: 2px solid var(--muted); border-radius: 50%; opacity: 0.4; pointer-events: none; }
 #stick i { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: var(--muted); }
 #stick.run { border-color: var(--accent); } #stick.run i { background: var(--accent); }
-#banner { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--accent); padding: 18px 26px; width: min(420px, calc(100vw - 32px)); text-align: left; }
-#banner h2 { color: var(--accent); font-size: 22px; text-transform: none; letter-spacing: 0; }
-@media (max-width: 640px) { .split, .cols { grid-template-columns: 1fr; } .panel { top: 12px; left: 12px; width: calc(100vw - 24px); max-height: calc(100dvh - 24px); padding: 18px 18px 22px; } #lobby { padding-bottom: 0; } #hud { font-size: 12px; } #hud .block { padding: 4px 9px; } #hudRoster { gap: 0 14px; } }
+/* Result box sits low, so the reveal rings stay visible */
+#banner { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); width: min(420px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--accent); padding: 14px 20px; pointer-events: none; }
+#banner h2 { color: var(--accent); font-size: 20px; text-transform: none; letter-spacing: 0; margin: 0; }
+#banner ol { list-style: none; margin: 8px 0 0; padding: 0; }
+#banner li { display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; align-items: center; }
+#banner li i { width: 10px; height: 10px; }
+#banner p { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+@media (max-width: 640px) { h1 { font-size: 26px; } .split, .cols { grid-template-columns: 1fr; } .panel { top: 12px; left: 12px; width: calc(100vw - 24px); max-height: calc(100dvh - 24px); padding: 18px 18px 22px; } #lobby { padding-bottom: 0; } #lobby header { padding-right: 44px; } #lobby footer { gap: 4px 18px; margin-top: 12px; } #hud { font-size: 12px; } #hud .block { padding: 4px 9px; } #hudRoster { gap: 0 14px; } }

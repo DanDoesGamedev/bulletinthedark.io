@@ -20,38 +20,63 @@ const store = {
 };
 const cleanName = (n) => String(n || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 16) || 'Player';
 
+// ---------------------------------------------------------------- Player settings (this device only)
+// Each row steps through its values. Shown on the title screen and in the pause menu.
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SETTINGS = [
+  { key: 'volume', label: 'Sound', values: [100, 60, 30, 0], names: ['100%', '60%', '30%', 'off'], start: store.get('bitd.muted', '0') === '1' ? 0 : 100 },
+  { key: 'shake', label: 'Screen shake', values: [1, 0], names: ['on', 'off'], start: calm ? 0 : 1 },
+  { key: 'crosshair', label: 'Crosshairs', values: [1, 1.5], names: ['normal', 'large'], start: 1 },
+];
+const Prefs = Object.fromEntries(SETTINGS.map((o) => { const v = Number(store.get('bitd.' + o.key, o.start)); return [o.key, o.values.includes(v) ? v : o.start]; }));
+function setPref(key, v) { Prefs[key] = v; store.set('bitd.' + key, v); Sfx.level(); UI.settings(); }
+const prefText = (o) => `${o.label}: ${o.names[o.values.indexOf(Prefs[o.key])]}`;
+const nextPref = (o) => setPref(o.key, o.values[(o.values.indexOf(Prefs[o.key]) + 1) % o.values.length]);
+
 // ---------------------------------------------------------------- Sound
 const Sfx = {
-  ctx: null, muted: store.get('bitd.muted', '0') === '1',
+  ctx: null, master: null, out: null, loud: Prefs.volume || 100,
   unlock() {
-    if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; } }
+    if (!this.ctx) {
+      try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
+      this.master = this.ctx.createGain(); this.master.connect(this.ctx.destination); this.level();
+    }
     if (this.ctx.state === 'suspended') this.ctx.resume();
   },
+  level() { if (this.master) this.master.gain.value = Prefs.volume / 100; },
+  toggle() { if (Prefs.volume) this.loud = Prefs.volume; setPref('volume', Prefs.volume ? 0 : this.loud); },
   tone(f, dur, type, vol, f2, when) {
     const c = this.ctx, t = c.currentTime + (when || 0);
     const o = c.createOscillator(), g = c.createGain();
     o.type = type; o.frequency.setValueAtTime(f, t);
     if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+    o.connect(g).connect(this.out); o.start(t); o.stop(t + dur + 0.02);
   },
   noise(dur, vol, freq) {
     const c = this.ctx, n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
     const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
     s.buffer = b; f.type = 'bandpass'; f.frequency.value = freq; g.gain.value = vol;
-    s.connect(f).connect(g).connect(c.destination); s.start();
+    s.connect(f).connect(g).connect(this.out); s.start();
   },
-  play(name) {
-    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+  /** `side` is -1 (left) to 1 (right), so a shot is heard from where it landed. */
+  play(name, side) {
+    if (!Prefs.volume || !this.ctx || this.ctx.state !== 'running') return;
+    this.out = this.master;
+    if (side && this.ctx.createStereoPanner) { const p = this.ctx.createStereoPanner(); p.pan.value = side * FX.panWidth; p.connect(this.master); this.out = p; }
     switch (name) {
-      case 'shot': this.noise(0.22, 1.2, 900); this.tone(110, 0.18, 'square', 0.12, 40); break;
+      case 'shot': this.noise(0.22, 1.2, 900); this.noise(0.5, 0.25, 260); this.tone(110, 0.18, 'square', 0.12, 40); break;
       case 'kill': this.tone(160, 0.25, 'sawtooth', 0.12, 50); break;
       case 'pulse': this.tone(880, 0.2, 'sine', 0.025); this.tone(1320, 0.25, 'sine', 0.018, null, 0.06); break;
       case 'tick': this.tone(440, 0.08, 'square', 0.05); break;
       case 'command': this.tone(330, 0.16, 'square', 0.06); this.tone(247, 0.26, 'square', 0.06, null, 0.17); break;
       case 'crate': this.tone(196, 0.12, 'triangle', 0.09, 98); this.noise(0.1, 0.35, 500); break;
       case 'reload': this.noise(0.05, 0.6, 2400); this.tone(1200, 0.05, 'square', 0.03, null, 0.09); break;
+      case 'dry': this.noise(0.03, 0.5, 3200); this.tone(180, 0.04, 'square', 0.04); break;
+      case 'join': this.tone(523, 0.09, 'triangle', 0.06); this.tone(784, 0.14, 'triangle', 0.06, null, 0.08); break;
+      case 'late': this.tone(660, 0.05, 'square', 0.03); break;
+      case 'lightsOut': this.noise(0.08, 0.5, 300); this.tone(120, 0.7, 'sine', 0.14, 38); break;
       case 'go': this.tone(880, 0.18, 'square', 0.06); break;
       case 'win': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.08, null, i * 0.11)); break;
       case 'lose': [392, 330, 262].forEach((f, i) => this.tone(f, 0.25, 'triangle', 0.07, null, i * 0.14)); break;
@@ -89,7 +114,7 @@ addEventListener('keydown', (ev) => {
   if (!View.game) return;
   const c = ev.code;
   if (GAME_KEYS.includes(c)) ev.preventDefault();
-  if (c === 'KeyM' && !ev.repeat) { Sfx.muted = !Sfx.muted; store.set('bitd.muted', Sfx.muted ? '1' : '0'); View.toast(Sfx.muted ? 'Sound off' : 'Sound on'); return; }
+  if (c === 'KeyM' && !ev.repeat) { Sfx.toggle(); View.toast(prefText(SETTINGS[0])); return; }
   Input.keys.add(c);
   App.onLocalInput();
 });
@@ -331,7 +356,7 @@ class HostSession {
     const champ = [...this.players].find(([, p]) => p.score >= pts);
     const msg = {
       t: 'end', winner: wp ? wp.name : null, winnerPid: wp ? winner : null, reason,
-      reveal: this.sim.reveal().map(([pid, eid]) => [eid, (this.players.get(pid) || {}).name || '?']),
+      reveal: this.sim.reveal().map(([pid, eid]) => [eid, (this.players.get(pid) || {}).name || '?', this.sim.colourOf(pid)]),
       scores: [...this.players].map(([id, p]) => [id, p.name, p.score]),
       champion: champ ? champ[1].name : null, champPid: champ ? champ[0] : null,
     };
@@ -407,7 +432,7 @@ class ClientSession {
 // ---------------------------------------------------------------- View (canvas + HUD)
 const View = {
   cv: $('#cv'), ctx: $('#cv').getContext('2d'), scale: 1, dpr: 1, sizeKey: '',
-  game: null, attract: null, toastUntil: 0, mouse: null, frame: null, rot: false, up: [0, -1], right: [1, 0], hudH: 0, keysH: 0,
+  game: null, attract: null, toastUntil: 0, mouse: null, frame: null, rot: false, shake: [0, 0], shakeUntil: 0, up: [0, -1], right: [1, 0], hudH: 0, keysH: 0,
 
   resize() {
     const W = innerWidth, H = innerHeight, dpr = window.devicePixelRatio || 1;
@@ -439,8 +464,8 @@ const View = {
   },
   /** Arena coordinates for everything drawn after this. */
   project(T) {
-    const k = this.dpr * this.scale;
-    if (this.rot) this.ctx.setTransform(0, k, -k, 0, T.arenaH * k, 0); else this.ctx.setTransform(k, 0, 0, k, 0, 0);
+    const k = this.dpr * this.scale, [sx, sy] = this.shake;
+    if (this.rot) this.ctx.setTransform(0, k, -k, 0, T.arenaH * k + sx, sy); else this.ctx.setTransform(k, 0, 0, k, sx, sy);
   },
   /** Label font that never drops below its size in screen px on small screens. */
   font(px) { return `700 ${px / Math.min(1, this.scale)}px ui-monospace, Menlo, Consolas, monospace`; },
@@ -496,10 +521,10 @@ const View = {
     let title;
     if (m.winner) title = mine ? 'You win the round' : m.winner + ' wins the round';
     else title = { time: 'Time up. Nobody scores.', noBullets: 'Out of bullets. Nobody scores.', allDead: 'Everyone got shot. Nobody scores.' }[m.reason] || 'Nobody scores.';
-    const lines = (m.scores || []).map(([, n, s]) => n + '  ' + s);
-    if (m.champion) lines.push('', (m.champPid === myPid ? 'You win the match' : m.champion + ' wins the match') + '. Back to the lobby shortly.');
-    else lines.push('', 'Rings show who was who. Next round starting soon.');
-    UI.banner(title, lines);
+    const rows = (m.scores || []).slice().sort((p, q) => q[2] - p[2]).map(([pid, n, pts]) => [n + (pid === myPid ? ' (you)' : ''), pts, this.colourOf(pid)]);
+    const next = m.champion ? (m.champPid === myPid ? 'You win the match' : m.champion + ' wins the match') + '. Back to the lobby shortly.'
+      : `Rings show who was who. First to ${g.T.pointsToWin}. Next round soon.`;
+    UI.banner(title, rows, next);
     Sfx.play(mine ? 'win' : 'lose');
   },
   colourOf(pid) {
@@ -508,7 +533,8 @@ const View = {
   },
   fire(x, y) {
     const g = this.game, fr = this.frame;
-    if (!g || !fr || !fr.me || fr.me.bullets <= 0 || fr.ph !== 'play' || g.end) return;
+    if (!g || !fr || !fr.me || fr.ph !== 'play' || g.end) return;
+    if (fr.me.bullets <= 0) { Sfx.play('dry'); return; }
     Input.shot++; Input.sx = Math.round(x); Input.sy = Math.round(y);
     Input.st = hitTest(fr.ents, x, y, g.T.charRadius + g.T.shotTolerance, g.you); // favour the shooter: send what you saw
     App.onLocalInput();
@@ -549,11 +575,9 @@ const View = {
     const [ux, uy] = this.up, [rx, ry] = this.right;
     this.project(T);
     ctx.fillStyle = FX.ground; ctx.fillRect(0, 0, T.arenaW, T.arenaH);
-    ctx.strokeStyle = FX.tile; ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = FX.tileSize; x < T.arenaW; x += FX.tileSize) { ctx.moveTo(x, 0); ctx.lineTo(x, T.arenaH); }
-    for (let y = FX.tileSize; y < T.arenaH; y += FX.tileSize) { ctx.moveTo(0, y); ctx.lineTo(T.arenaW, y); }
-    ctx.stroke();
+    // Paving: a faint checker, so walking speed is easy to read against it.
+    ctx.fillStyle = FX.tile;
+    for (let y = 0, row = 0; y < T.arenaH; y += FX.tileSize, row++) for (let x = (row % 2) * FX.tileSize; x < T.arenaW; x += FX.tileSize * 2) ctx.fillRect(x, y, FX.tileSize, FX.tileSize);
 
     if (mode.win === 'finish') {
       ctx.fillStyle = FX.zone; ctx.fillRect(0, 0, o.startX, T.arenaH);
@@ -566,20 +590,25 @@ const View = {
     const claimed = new Set((o.me && o.me.claimed) || []);
     (o.statues || []).forEach(([sx, sy], i) => {
       const R = T.statueRadius * FX.statueDraw;
-      ctx.beginPath();
-      for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; ctx.lineTo(sx + Math.cos(a) * R, sy + Math.sin(a) * R); }
-      ctx.closePath();
+      const hex = (x, y) => { ctx.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R); } ctx.closePath(); };
+      ctx.fillStyle = FX.shadow; hex(sx - ux * 4, sy - uy * 4); ctx.fill();
+      hex(sx, sy);
       ctx.fillStyle = claimed.has(i) ? (o.myColour || FX.accent) : FX.ground; ctx.fill();
       ctx.strokeStyle = FX.accent; ctx.lineWidth = 2; ctx.stroke();
     });
 
     ctx.strokeStyle = FX.corpse; ctx.lineWidth = 2.5;
     for (const c of o.corpses || []) {
+      ctx.fillStyle = FX.stain; ctx.beginPath(); ctx.arc(c[0], c[1], r * 1.25, 0, Math.PI * 2); ctx.fill();
       const d = r * 0.7; ctx.beginPath();
       ctx.moveTo(c[0] - d, c[1] - d); ctx.lineTo(c[0] + d, c[1] + d); ctx.moveTo(c[0] + d, c[1] - d); ctx.lineTo(c[0] - d, c[1] + d);
       ctx.stroke();
     }
 
+    // Shadows first, so no character's shadow falls on another. Drawn the same for everyone.
+    ctx.fillStyle = FX.shadow; ctx.beginPath();
+    for (const e of ents) if (e.alive) { const x = e.x - ux * r * 0.35, y = e.y - uy * r * 0.35; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2); }
+    ctx.fill();
     const t = now / 1000;
     ents.forEach((e, i) => {
       if (!e.alive) return;
@@ -588,6 +617,7 @@ const View = {
       const bx = e.x + ux * bob, by = e.y + uy * bob;
       const [dx, dy] = DIRS[e.dir];
       ctx.fillStyle = FX.body; ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = FX.outline; ctx.lineWidth = 1; ctx.stroke(); // keeps overlapping characters apart
       ctx.fillStyle = FX.notch; ctx.beginPath();
       ctx.arc(bx + dx * r * FX.notchOffset, by + dy * r * FX.notchOffset, r * FX.notchSize, 0, Math.PI * 2); ctx.fill();
       const n = e.pips || (e.claimed ? e.claimed.size : 0);
@@ -610,12 +640,13 @@ const View = {
     }
     if (o.reveal) {
       ctx.font = this.font(12); ctx.textAlign = 'center';
-      o.reveal.forEach(([eid, name], i) => {
+      o.reveal.forEach(([eid, name, slot]) => {
         const e = ents[eid]; if (!e) return;
-        const col = FX.revealColors[i % FX.revealColors.length];
+        const col = FX.revealColors[slot % FX.revealColors.length];
         ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.setLineDash(e.alive ? [] : [4, 4]);
         ctx.beginPath(); ctx.arc(e.x, e.y, r + 7, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-        ctx.fillStyle = col; this.label(name, e.x, e.y, 0, -r - 12);
+        const half = ctx.measureText(String(name)).width / 2, sx = this.rot ? T.arenaH - e.y : e.x, wide = this.rot ? T.arenaH : T.arenaW;
+        ctx.fillStyle = col; this.label(name, e.x, e.y, Math.max(half - sx, 0) - Math.max(sx + half - wide, 0), -r - 12);
       });
     }
     if (o.fx) this.drawFx(o, now);
@@ -653,11 +684,18 @@ const View = {
     o.cross.forEach((c, i) => { if (c.present) hole(...this.crossAt(c, i), o.T.torchRadius, 1); });
     if (o.crate) hole(o.crate[0], o.crate[1], o.T.crateRadius * 2, 1); // the crate has its own lamp
     for (const f of this.game.fx) if (f.k === 'shot' && now >= f.t0) hole(f.x, f.y, o.T.torchRadius * FX.flashScale, Math.max(0, 1 - (now - f.t0) / (FX.shotSec * 1000)));
+    // Warm lamplight inside each circle.
+    o.cross.forEach((c, i) => {
+      if (!c.present) return;
+      const [x, y] = this.crossAt(c, i), g = main.createRadialGradient(x, y, 0, x, y, o.T.torchRadius);
+      g.addColorStop(0, FX.lamp); g.addColorStop(1, 'rgba(0,0,0,0)');
+      main.globalAlpha = o.dark; main.fillStyle = g; main.beginPath(); main.arc(x, y, o.T.torchRadius, 0, Math.PI * 2); main.fill(); main.globalAlpha = 1;
+    });
     main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.globalAlpha = o.dark; main.drawImage(D, 0, 0); main.restore();
   },
 
   drawCross(o) {
-    const ctx = this.ctx, g = this.game, R = FX.crossR;
+    const ctx = this.ctx, g = this.game, R = FX.crossR * Prefs.crosshair;
     ctx.font = this.font(11); ctx.textAlign = 'left';
     o.cross.forEach((c, i) => {
       if (!c.present || !g.roster[i]) return;
@@ -670,7 +708,10 @@ const View = {
       ctx.moveTo(x - R, y); ctx.lineTo(x - R * 0.35, y); ctx.moveTo(x + R * 0.35, y); ctx.lineTo(x + R, y);
       ctx.moveTo(x, y - R); ctx.lineTo(x, y - R * 0.35); ctx.moveTo(x, y + R * 0.35); ctx.lineTo(x, y + R);
       ctx.stroke();
-      ctx.fillStyle = col; this.label(String(name) + (c.alive ? '' : ' (shot)'), x, y, R + 3, 2 - R);
+      // Name on whichever side has room.
+      const text = String(name) + (c.alive ? '' : ' (shot)'), sx = this.rot ? g.T.arenaH - y : x, flip = sx + R + 3 + ctx.measureText(text).width > (this.rot ? g.T.arenaH : g.T.arenaW);
+      ctx.textAlign = flip ? 'right' : 'left';
+      ctx.fillStyle = col; this.label(text, x, y, flip ? -R - 3 : R + 3, 2 - R);
       ctx.globalAlpha = 1;
     });
   },
@@ -681,13 +722,23 @@ const View = {
     g.fx = g.fx.filter((f) => now < f.t0 + (dur[f.k] || 0) * 1000 + 1);
     for (const f of g.fx) {
       if (now < f.t0) continue;
-      if (!f.played) { f.played = true; if (f.k !== 'over') Sfx.play(f.k); }
+      if (!f.played) {
+        f.played = true;
+        const along = f.x == null ? 0 : this.rot ? 1 - (2 * f.y) / T.arenaH : (2 * f.x) / T.arenaW - 1;
+        if (f.k !== 'over') Sfx.play(f.k === 'go' && o.mode.dark ? 'lightsOut' : f.k, along);
+        if (f.k === 'shot' && Prefs.shake) this.shakeUntil = now + FX.shakeSec * 1000;
+      }
       const p = (now - f.t0) / ((dur[f.k] || 1) * 1000);
       ctx.globalAlpha = Math.max(0, 1 - p);
       if (f.k === 'shot') {
         const col = FX.revealColors[((f.c | 0) + FX.revealColors.length) % FX.revealColors.length];
         ctx.fillStyle = col; ctx.beginPath(); ctx.arc(f.x, f.y, T.charRadius * 0.8 * (1 - p), 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y, T.charRadius * (1 + 2.5 * p), 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y, T.charRadius * (1 + 2.5 * p), 0, Math.PI * 2);
+        for (let k = 0; k < 6; k++) { // sparks
+          const a = k * Math.PI / 3 + f.x, c = Math.cos(a), s = Math.sin(a), d = T.charRadius * (1.2 + 3 * p);
+          ctx.moveTo(f.x + c * d, f.y + s * d); ctx.lineTo(f.x + c * d * 1.35, f.y + s * d * 1.35);
+        }
+        ctx.stroke();
       } else if (f.k === 'kill') {
         ctx.strokeStyle = FX.danger; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y, T.charRadius * (1 + 2 * p), 0, Math.PI * 2); ctx.stroke();
       } else if (f.k === 'reload') {
@@ -704,6 +755,8 @@ const View = {
   drawGame(now) {
     const g = this.game, fr = this.sample(now);
     this.frame = fr;
+    const jolt = Math.max(0, this.shakeUntil - now) / (FX.shakeSec * 1000) * FX.shakePx * this.dpr;
+    this.shake = jolt ? [Math.sin(now * 0.09) * jolt, Math.cos(now * 0.11) * jolt] : [0, 0];
     if (!fr) { this.ctx.setTransform(1, 0, 0, 1, 0, 0); this.ctx.fillStyle = FX.ground; this.ctx.fillRect(0, 0, this.cv.width, this.cv.height); return; }
     this.drawWorld({
       T: g.T, mode: g.mode, ents: fr.ents, corpses: fr.corpses, statues: g.statues, startX: g.startX, finishX: g.finishX,
@@ -754,13 +807,22 @@ const UI = {
     View.sizeKey = '';
   },
   status(sel, text, err) { const el = $(sel); el.textContent = text || ''; el.classList.toggle('err', !!err); },
-  banner(title, lines) {
+  /** Result box, or a short notice when there are no rows. rows: [name, points, colour] */
+  banner(title, rows, note) {
     const b = $('#banner');
-    if (!title) { b.classList.add('hidden'); return; }
-    b.replaceChildren();
-    const h = document.createElement('h2'); h.textContent = title; b.appendChild(h);
-    for (const l of lines || []) { const p = document.createElement('div'); p.textContent = l || ' '; b.appendChild(p); }
-    b.classList.remove('hidden');
+    b.classList.toggle('hidden', !title); if (!title) return;
+    const add = (tag, text, parent = b) => { const el = document.createElement(tag); el.textContent = text; parent.appendChild(el); return el; };
+    b.replaceChildren(); add('h2', title);
+    if (rows) {
+      const ol = add('ol', '');
+      for (const [name, pts, colour] of rows) { const li = add('li', '', ol); add('i', '', li).style.background = colour || 'transparent'; add('span', name, li); add('b', pts, li); }
+    }
+    if (note) add('p', note);
+  },
+  settings() {
+    const box = $('#settings');
+    if (!box.children.length) for (const o of SETTINGS) { const b = document.createElement('button'); b.className = 'ghost'; b.addEventListener('click', () => nextPref(o)); box.appendChild(b); }
+    SETTINGS.forEach((o, i) => { box.children[i].textContent = prefText(o); });
   },
   /** Thumbstick under the finger: origin, knob offset, running. No arguments hides it. */
   stick(x, y, dx = 0, dy = 0, run) {
@@ -777,6 +839,7 @@ const UI = {
   },
   scores(list) { if (this.lobby && Array.isArray(list)) this.lobby.players = list; },
   lobbyState(s, isHost) {
+    if (this.lobby && this.lobby.code === s.code && s.players.length > this.lobby.players.length) Sfx.play('join');
     this.lobby = s; this.isHost = isHost;
     $('#roomCode').textContent = s.code || 'SOLO';
     $('#btnCopy').classList.toggle('hidden', !s.code);
@@ -830,6 +893,9 @@ const UI = {
     const set = (id, v) => { if (this.hudCache[id] !== v) { this.hudCache[id] = v; $(id).textContent = v; } };
     set('#hudMode', g.mode.name);
     const tl = Math.ceil(fr.tl);
+    const late = fr.ph === 'play' && !g.end && tl <= FX.lateSec;
+    if (late && tl !== g.lastLate) { g.lastLate = tl; Sfx.play('late'); }
+    $('#hudTime').classList.toggle('late', late);
     set('#hudTime', Math.floor(tl / 60) + ':' + String(tl % 60).padStart(2, '0'));
     const me = fr.me;
     let status = 'Watching. You join next round.';
@@ -895,13 +961,14 @@ const App = {
 $('#name').value = store.get('bitd.name', 'Player' + ((Math.random() * 90 + 10) | 0));
 const roomParam = new URLSearchParams(location.search).get('room');
 if (roomParam) { $('#joinCode').value = roomParam.toUpperCase().slice(0, 5); $('#name').focus(); }
+UI.settings();
 $('#btnHost').addEventListener('click', () => App.hostRoom(false));
 $('#btnSolo').addEventListener('click', () => App.hostRoom(true));
 $('#btnJoin').addEventListener('click', () => App.joinRoom());
 window.DDGDMenu?.setup({
   playing: () => $('#menu').classList.contains('hidden'),
   get pausable() { return !!App.host?.solo; },
-  settings: [{ label: () => `Sound: ${Sfx.muted ? 'off' : 'on'}`, click: () => { Sfx.muted = !Sfx.muted; store.set('bitd.muted', Sfx.muted ? '1' : '0'); } }],
+  settings: SETTINGS.map((o) => ({ label: () => prefText(o), click: () => nextPref(o) })),
 });
 $('#joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') App.joinRoom(); });
 $('#btnLeave').addEventListener('click', () => App.leave());
@@ -909,6 +976,7 @@ $('#btnStart').addEventListener('click', () => { if (App.host) App.host.startMat
 $('#btnTunReset').addEventListener('click', () => { if (App.host) App.host.resetTun(); });
 $('#btnCopy').addEventListener('click', async () => {
   const url = location.origin + location.pathname + '?room=' + (UI.lobby && UI.lobby.code);
+  if (navigator.share && document.body.classList.contains('touch')) { try { await navigator.share({ title: 'Bullet In The Dark', url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(url); UI.status('#lobbyMsg', 'Invite link copied.'); }
   catch { UI.status('#lobbyMsg', 'Copy failed. Share this: ' + url); }
 });

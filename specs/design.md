@@ -74,6 +74,10 @@ Portrait screens draw the arena turned a quarter turn, so Race runs downwards.
 | `touchSnapPx` | a tap snaps to the nearest character this close (screen px) |
 | `selfMarker` | 1 = private ring on your own character |
 
+### Player settings (saved on the device)
+
+Rows of `SETTINGS` in `js/app.js`: sound level, screen shake, crosshair size. Shown on the title screen and in the pause menu.
+
 ## 4. Screens
 
 ```mermaid
