@@ -9,7 +9,7 @@
 ## How it works
 
 - Every player looks identical to a crowd of AI-controlled NPCs.
-- Modes so far: **Race**, **Hunt** (last standing) and **Statues** (touch all five).
+- Modes: **Race**, **Statues** (touch all five), **Blackout** (last standing, lit only by crosshairs) and **Hunt** (last standing).
 - Host a room and send friends the link. No server needed.
 
 Inspired by *Hidden in Plain Sight*.

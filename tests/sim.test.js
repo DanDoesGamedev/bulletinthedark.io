@@ -51,3 +51,12 @@ test('snapshots do not say who is human', () => {
   const sim = round(MODES.race);
   assert.deepEqual(Object.keys(sim.snapshot()).filter((k) => /pid|kind|player/i.test(k)), []);
 });
+
+test('blackout: last player standing wins, and only with two or more players', () => {
+  const sim = round(MODES.blackout);
+  assert.equal(sim.over, null);
+  sim.kill(ent(sim, 'b')); sim.step(DT, new Map());
+  assert.deepEqual(sim.over, { winner: 'a', reason: 'lastAlive' });
+  const solo = round(MODES.blackout, { players: ['a'] });
+  solo.step(DT, new Map()); assert.equal(solo.over, null);
+});

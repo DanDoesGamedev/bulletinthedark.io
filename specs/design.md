@@ -47,7 +47,7 @@ Portrait screens draw the arena turned a quarter turn, so Race runs downwards.
 
 | File | One row is | Key fields |
 |---|---|---|
-| `data/modes.json` | a mode | `id`, `name`, `blurb`, `spawn` (startZone, anywhere), `win` (finish, lastAlive, allStatues), `npcBias`, `statues` |
+| `data/modes.json` | a mode | `id`, `name`, `blurb`, `spawn` (startZone, anywhere), `win` (finish, lastAlive, allStatues), `npcBias`, `statues`, `dark` (only crosshairs light the arena) |
 | `data/lobby-settings.json` | a tunable the host can edit | `key`, `label`, `min`, `max`, `step` |
 | `data/fx.json` | drawing constants and colours | |
 
@@ -58,6 +58,7 @@ Portrait screens draw the arena turned a quarter turn, so Race runs downwards.
 | `walkSpeed`, `runSpeed` | px per second; NPCs and players share them |
 | `npcWalk*`, `npcIdle*`, `npcRun*` | how long NPCs do each thing, and how often |
 | `shotTolerance` | extra px around a character that still counts as a hit |
+| `torchRadius` | Blackout: how far each crosshair lights |
 | `raceEastBias` | chance an NPC decision points toward the finish |
 | `touchDragPx`, `touchRunPx` | finger travel (screen px) before the stick starts, and before it runs |
 | `touchTapMs`, `touchDoubleTap*` | what counts as a tap and a double tap |

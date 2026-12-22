@@ -14,5 +14,10 @@
     "blurb": "Touch all five statues to win. Statues you touch turn your colour on your screen only. Everyone, NPCs included, shows pips for statues touched.",
     "spawn": "anywhere", "win": "allStatues",
     "statues": [[0.18, 0.22], [0.82, 0.22], [0.5, 0.5], [0.18, 0.78], [0.82, 0.78]]
+  },
+  {
+    "id": "blackout", "name": "Blackout",
+    "blurb": "The lights go out. Every crosshair is a torch that everyone can see by, so looking shows where you look. Last player standing wins.",
+    "spawn": "anywhere", "win": "lastAlive", "dark": true
   }
 ]
