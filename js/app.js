@@ -12,7 +12,7 @@ const NET = {
   hostInterpMult: 1.5, snapKeepMs: 1500, inputKeepaliveMs: 200, cursorSendMs: 33,
   lobbyPingMs: 1000, peerTimeoutMs: 6000, joinTimeoutMs: 12000, maxPlayers: 8,
 };
-const ROOM_PREFIX = 'bulletinthedark-v1-';
+const ROOM_PREFIX = 'bulletinthedark-v2-';
 const HOST_ID = 'host';
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } },
@@ -444,7 +444,15 @@ const View = {
   },
   snap(x, y, reach) {
     const g = this.game, fr = this.frame, i = fr ? hitTest(fr.ents, x, y, reach, g.you) : -1;
-    return i < 0 ? [x, y] : [fr.ents[i].x, fr.ents[i].y];
+    if (i < 0 || (g.mode.dark && !this.lit(fr.ents[i]))) return [x, y]; // never snap to someone you can't see
+    return [fr.ents[i].x, fr.ents[i].y];
+  },
+  /** Where a crosshair is drawn: your own follows the pointer at once, others come from the host. */
+  crossAt(c, i) { const g = this.game; return this.mouse && g.roster[i] && g.roster[i][0] === g.pid ? this.mouse : [c.x, c.y]; },
+  /** Blackout: is this point inside anyone's torch? */
+  lit(e) {
+    const g = this.game;
+    return this.frame.cross.some((c, i) => { const [x, y] = this.crossAt(c, i); return c.present && Math.hypot(x - e.x, y - e.y) < g.T.torchRadius; });
   },
 
   startGame(info, role) {
@@ -584,6 +592,8 @@ const View = {
       }
     });
 
+    if (o.dark) this.drawDark(o, now);
+
     if (o.self != null && ents[o.self] && ents[o.self].alive) {
       const e = ents[o.self];
       ctx.strokeStyle = FX.accent; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(e.x, e.y, r + 5, 0, Math.PI * 2); ctx.stroke();
@@ -602,13 +612,30 @@ const View = {
     if (o.cross) this.drawCross(o);
   },
 
+  /** Darkness with a hole at every crosshair, plus a brief flash where a shot landed. */
+  drawDark(o, now) {
+    const D = this.darkCv || (this.darkCv = document.createElement('canvas')), main = this.ctx, d = D.getContext('2d');
+    if (D.width !== this.cv.width || D.height !== this.cv.height) { D.width = this.cv.width; D.height = this.cv.height; }
+    d.setTransform(1, 0, 0, 1, 0, 0); d.globalCompositeOperation = 'source-over';
+    d.clearRect(0, 0, D.width, D.height); d.fillStyle = FX.dark; d.fillRect(0, 0, D.width, D.height);
+    d.setTransform(main.getTransform()); d.globalCompositeOperation = 'destination-out';
+    const hole = (x, y, r, a) => {
+      const g = d.createRadialGradient(x, y, r * FX.torchCore, x, y, r);
+      g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+      d.fillStyle = g; d.beginPath(); d.arc(x, y, r, 0, Math.PI * 2); d.fill();
+    };
+    o.cross.forEach((c, i) => { if (c.present) hole(...this.crossAt(c, i), o.T.torchRadius, 1); });
+    for (const f of this.game.fx) if (f.k === 'shot' && now >= f.t0) hole(f.x, f.y, o.T.torchRadius * FX.flashScale, Math.max(0, 1 - (now - f.t0) / (FX.shotSec * 1000)));
+    main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.globalAlpha = o.dark; main.drawImage(D, 0, 0); main.restore();
+  },
+
   drawCross(o) {
     const ctx = this.ctx, g = this.game, R = FX.crossR;
     ctx.font = this.font(11); ctx.textAlign = 'left';
     o.cross.forEach((c, i) => {
       if (!c.present || !g.roster[i]) return;
-      const [pid, name] = g.roster[i], mine = pid === g.pid;
-      const [x, y] = mine && this.mouse ? this.mouse : [c.x, c.y];
+      const name = g.roster[i][1];
+      const [x, y] = this.crossAt(c, i);
       const col = FX.revealColors[i % FX.revealColors.length];
       ctx.globalAlpha = c.bullet ? 1 : FX.crossDimAlpha;
       ctx.strokeStyle = col; ctx.lineWidth = 2;
@@ -652,6 +679,7 @@ const View = {
     this.drawWorld({
       T: g.T, mode: g.mode, ents: fr.ents, corpses: fr.corpses, statues: g.statues, startX: g.startX, finishX: g.finishX,
       me: fr.me, now, fx: true, cross: fr.cross, myColour: this.colourOf(g.pid), reveal: g.end ? g.end.reveal : null,
+      dark: g.mode.dark && !g.end ? (fr.ph === 'countdown' ? Math.max(0, 1 - fr.pt / FX.lightsOutSec) : 1) : 0,
       self: g.T.selfMarker && g.you >= 0 && !g.end ? g.you : null,
     });
     if (fr.ph === 'countdown') {

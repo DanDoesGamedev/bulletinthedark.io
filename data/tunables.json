@@ -9,6 +9,7 @@
   "roundSeconds": 120, "countdownSeconds": 3, "roundEndSeconds": 6, "pointsToWin": 5,
   "raceStartFrac": 0.14, "raceFinishFrac": 0.9, "raceEastBias": 0.6,
   "statueRadius": 20,
+  "torchRadius": 80,
   "tickRate": 30, "snapshotRate": 20, "interpDelayMs": 100,
   "selfMarker": 1,
   "touchDragPx": 10, "touchRunPx": 60, "touchTapMs": 300,
