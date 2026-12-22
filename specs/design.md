@@ -27,6 +27,7 @@ flowchart LR
 ## 2. Rules
 
 - **The one rule every feature must keep:** nothing may let a player tell a human from an NPC, unless the player gave it away through their own actions. An action an NPC can't also do needs an NPC counterpart.
+- How we differ from Hidden in Plain Sight, mode by mode: [`hips-comparison.md`](hips-comparison.md)
 - The host's browser runs `Sim`; clients send input and draw snapshots.
 - A client's own pick of target is accepted if it was within `shotValidateRadius` of the shot (favour the shooter).
 - A player who leaves mid-round becomes an NPC.
