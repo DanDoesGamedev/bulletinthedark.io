@@ -51,7 +51,7 @@ jobs:
         # Static game: copy everything except repo plumbing. Add a build step here if the game ever needs one.
         run: |
           mkdir -p _site
-          rsync -a --exclude '.git' --exclude '.github' --exclude '_site' --exclude 'scripts' --exclude 'node_modules' ./ _site/
+          rsync -a --exclude '.git' --exclude '.github' --exclude '_site' --exclude 'scripts' --exclude 'stack' --exclude 'tests' --exclude 'package.json' --exclude 'node_modules' ./ _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

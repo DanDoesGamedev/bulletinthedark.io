@@ -1,0 +1,11 @@
+[
+  { "key": "npcCount", "label": "NPCs", "min": 4, "max": 80, "step": 1 },
+  { "key": "walkSpeed", "label": "Walk speed", "min": 20, "max": 150, "step": 5 },
+  { "key": "runSpeed", "label": "Run speed", "min": 40, "max": 300, "step": 10 },
+  { "key": "npcRunChance", "label": "NPC run chance", "min": 0, "max": 0.3, "step": 0.01 },
+  { "key": "bulletsPerRound", "label": "Bullets per round", "min": 1, "max": 5, "step": 1 },
+  { "key": "shotTolerance", "label": "Hit leniency (px)", "min": 0, "max": 15, "step": 1 },
+  { "key": "roundSeconds", "label": "Round length (s)", "min": 30, "max": 300, "step": 10 },
+  { "key": "pointsToWin", "label": "Points to win match", "min": 1, "max": 15, "step": 1 },
+  { "key": "selfMarker", "label": "Show own marker (1 on / 0 off)", "min": 0, "max": 1, "step": 1 }
+]

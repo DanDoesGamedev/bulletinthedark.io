@@ -2,13 +2,9 @@
 
 > **One line:** Blend into a crowd of NPCs. One bullet each. Play with friends.
 
-> **Stub:** added when the DDGD.io template was applied (Dec 2026). The game predates this doc; fill sections from the code and README as you touch them.
-
 | Status | Size | Players | Stack | Based on |
 |---|---|---|---|---|
-| live | shipped | online / solo practice | Vanilla JS + canvas, single `index.html` | |
-
-**Kill if:** the test that tells you to stop, in one sentence.
+| live | shipped | 1-8 online / solo practice | Vanilla JS modules + canvas, PeerJS | Hidden in Plain Sight |
 
 ---
 
@@ -16,71 +12,54 @@
 
 ```mermaid
 flowchart LR
-  A[Start] --> B[Player acts] --> C[Game reacts] --> D{Win or lose?}
-  D -- no --> B
-  D -- yes --> E[Score / restart]
+  A[Countdown] --> B[Walk among NPCs] --> C{Spot a human?}
+  C -- no --> B
+  C -- yes --> D[Spend your one bullet]
+  D --> B
+  B --> E{Goal reached or time up?}
+  E -- yes --> F[Reveal, score, next round]
 ```
 
-- **Hook:** the one rule that makes this different
-- **Fail state:** how you lose
-- **Win state:** how you win
+- **Hook:** everyone looks the same, everyone sees every crosshair, and you get one bullet
+- **Fail state:** shot = out for the round. Dead players keep their crosshair and any unspent bullet
+- **Win state:** the mode's goal scores a point; first to `pointsToWin` takes the match
 
 ## 2. Rules
 
-### Turn / frame
-- Bullet per rule. Short.
-
-### Edge cases
-- What happens when two rules collide
+- **The one rule every feature must keep:** nothing may let a player tell a human from an NPC, unless the player gave it away through their own actions. An action an NPC can't also do needs an NPC counterpart.
+- The host's browser runs `Sim`; clients send input and draw snapshots.
+- A client's own pick of target is accepted if it was within `shotValidateRadius` of the shot (favour the shooter).
+- A player who leaves mid-round becomes an NPC.
 
 ## 3. Content as data
 
-Everything the player meets is a row in `data/*.json`. Logic reads rows; it never hard-codes them.
-
 | File | One row is | Key fields |
 |---|---|---|
-| `data/things.json` | one thing | `id`, `name`, ... |
-
-```json
-{ "id": "example", "name": "Example" }
-```
+| `data/modes.json` | a mode | `id`, `name`, `blurb`, `spawn` (startZone, anywhere), `win` (finish, lastAlive, allStatues), `npcBias`, `statues` |
+| `data/lobby-settings.json` | a tunable the host can edit | `key`, `label`, `min`, `max`, `step` |
+| `data/fx.json` | drawing constants and colours | |
 
 ### Tunables (`data/tunables.json`)
 
-| Key | Meaning | Start value |
-|---|---|---|
-| `example_speed` | how fast things move | 1.0 |
+| Key | Meaning |
+|---|---|
+| `walkSpeed`, `runSpeed` | px per second; NPCs and players share them |
+| `npcWalk*`, `npcIdle*`, `npcRun*` | how long NPCs do each thing, and how often |
+| `shotTolerance` | extra px around a character that still counts as a hit |
+| `raceEastBias` | chance an NPC decision points toward the finish |
+| `selfMarker` | 1 = private ring on your own character |
 
 ## 4. Screens
 
 ```mermaid
 flowchart LR
-  T[Title] --> P[Play] --> R[Result] --> T
+  T[Title] --> L[Lobby] --> P[Round] --> R[Reveal] --> P
+  R -- match won --> L
 ```
 
-## 5. MVP (first build)
+## 5. Open questions
 
-- [ ] Smallest playable thing
-- [ ] ...
-
-## 6. Roadmap
-
-One issue = one thing. Order is a suggestion.
-
-| # | Issue | Status |
-|---|---|---|
-| | MVP | Active |
-
-## 7. Inspiration
-
-From the source notes (brain `projects/gamedev/`). Short quotes only.
-
-- **Note:** `note.md` — what it adds
-- **Prior art:** games that do something similar, and what to take or avoid
-
-## 8. Open questions
-
-- [ ] Question → who/what decides it (playtest, Dan, data)
+Tracked as [issues](https://github.com/DanDoesGamedev/bulletinthedark.io/issues).
 
 ---
 
