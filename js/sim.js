@@ -43,10 +43,11 @@ export function hitTest(ents, x, y, reach, skip) {
 const NO_INPUT = { u: 0, d: 0, l: 0, r: 0, run: 0, shot: 0 };
 
 export class Sim {
-  /** opts: { tun (all of data/tunables.json, edited), mode (a data/modes.json row), playerIds:[pid] (roster order = colour order), seed } */
+  /** opts: { tun (all of data/tunables.json, edited), mode (a data/modes.json row), addons ([data/addons.json rows] switched on), playerIds:[pid] (roster order = colour order), seed } */
   constructor(opts) {
     const T = this.T = opts.tun;
     this.mode = opts.mode;
+    this.addons = Object.fromEntries((opts.addons || []).map((a) => [a.id, a]));
     this.rand = mulberry32(opts.seed != null ? opts.seed : (Math.random() * 2147483647) | 0);
     this.ents = [];
     this.corpses = [];
@@ -63,7 +64,13 @@ export class Sim {
     this.timeLeft = T.roundSeconds;
     this.startX = T.arenaW * T.raceStartFrac;
     this.finishX = T.arenaW * T.raceFinishFrac;
+    this.box = [T.margin, T.margin, T.arenaW - T.margin, T.arenaH - T.margin]; // left, top, right, bottom of the walkable area
+    this.cmd = null;   // { i, t }: which command is being called, seconds left
+    this.crate = null; // { x, y, life }
     this.statues = (this.mode.statues || []).map(([fx, fy]) => [fx * T.arenaW, fy * T.arenaH]);
+
+    this.cmdWait = this.rr(T.commandGapMin, T.commandGapMax);
+    this.crateWait = T.crateEvery;
 
     const kinds = [];
     for (let i = 0; i < T.npcCount; i++) kinds.push(null);
@@ -93,7 +100,7 @@ export class Sim {
     const e = {
       id: this.ents.length, kind: pid == null ? 'npc' : 'player', pid: pid == null ? null : pid,
       x, y, dir: (this.rand() * 8) | 0, moving: false, running: false, alive: true,
-      ai: { t: this.rr(0, this.T.npcIdleMax) }, claimed: new Set(), inStatue: -1,
+      ai: { t: this.rr(0, this.T.npcIdleMax) }, claimed: new Set(), inStatue: -1, hold: 0,
     };
     this.ents.push(e);
     if (pid != null) this.playerEnt.set(pid, e.id);
@@ -118,9 +125,19 @@ export class Sim {
 
   aiTick(e, dt) {
     const T = this.T, a = e.ai;
+    if (this.cmd) {
+      a.obeyIn = (a.obeyIn || 0) - dt;
+      if (a.obeyIn <= 0) { this.obey(e, dt); return; }
+    }
     a.t -= dt;
     if (a.t <= 0) {
-      if (this.rand() < T.npcIdleChance) {
+      if (this.crate && (a.seek || this.rand() < T.crateNpcDraw)) {
+        // Loiter at the crate, so standing there isn't proof of a human.
+        const dx = this.crate.x - e.x, dy = this.crate.y - e.y, d = Math.hypot(dx, dy);
+        a.seek = d > T.crateRadius * 0.6;
+        e.moving = a.seek; e.running = false;
+        if (a.seek) { e.dir = dirIndex(dx, dy); a.t = Math.min(T.npcWalkMax, d / T.walkSpeed); } else a.t = this.rr(T.npcIdleMin, T.npcIdleMax);
+      } else if (this.rand() < T.npcIdleChance) {
         e.moving = false; e.running = false; a.t = this.rr(T.npcIdleMin, T.npcIdleMax);
       } else {
         e.dir = this.pickDir(); e.moving = true;
@@ -131,20 +148,83 @@ export class Sim {
     if (e.moving) this.move(e, dt);
   }
 
-  move(e, dt) {
-    const T = this.T, m = T.margin;
+  /** An NPC doing what the current crowd command says. */
+  obey(e, dt) {
+    const T = this.T, c = this.addons.commands.commands[this.cmd.i], a = e.ai;
+    e.moving = c.move; e.running = !!c.run;
+    if (!c.move) return;
+    if (c.dir != null) { e.dir = c.dir; this.move(e, dt, true); return; }
+    a.t -= dt;
+    if (!a.obeyed || a.t <= 0) { a.obeyed = true; e.dir = this.pickDir(); a.t = this.rr(T.npcWalkMin, T.npcWalkMax); }
+    this.move(e, dt);
+  }
+
+  commandTick(dt) {
+    if (!this.addons.commands) return;
+    const T = this.T, delay = () => this.rr(T.commandDelayMin, T.commandDelayMax);
+    const npcs = this.ents.filter((e) => e.kind === 'npc');
+    if (this.cmd) {
+      this.cmd.t -= dt;
+      if (this.cmd.t > 0) return;
+      this.cmd = null; this.cmdWait = this.rr(T.commandGapMin, T.commandGapMax);
+      for (const e of npcs) e.ai.t = delay(); // carry on for a moment, then go back to wandering
+    } else if ((this.cmdWait -= dt) <= 0) {
+      this.cmd = { i: (this.rand() * this.addons.commands.commands.length) | 0, t: T.commandSeconds };
+      for (const e of npcs) { e.ai.obeyIn = delay(); e.ai.obeyed = false; e.ai.seek = false; }
+      this.events.push({ k: 'command' });
+    }
+  }
+
+  /** Anyone who stands at the crate long enough uses it up, NPCs included; a player gets a bullet back. */
+  crateTick(dt) {
+    if (!this.addons.armoury) return;
+    const T = this.T, c = this.crate;
+    if (!c) {
+      if ((this.crateWait -= dt) > 0) return;
+      const [l, t, r, b] = this.box, pad = T.crateRadius;
+      this.crate = { x: Math.round(this.rr(l + pad, r - pad)), y: Math.round(this.rr(t + pad, b - pad)), life: T.crateLife };
+      this.events.push({ k: 'crate' });
+      return;
+    }
+    c.life -= dt;
+    let taker = null;
+    for (const e of this.ents) {
+      e.hold = e.alive && Math.hypot(e.x - c.x, e.y - c.y) < T.crateRadius ? e.hold + dt : 0;
+      if (e.hold >= T.crateHold && (!taker || e.hold > taker.hold)) taker = e;
+    }
+    const [l, t, r, b] = this.box, walledOff = c.x < l || c.x > r || c.y < t || c.y > b;
+    if (!taker && c.life > 0 && !walledOff) return;
+    if (taker) {
+      if (taker.kind === 'player') this.bullets.set(taker.pid, Math.min(T.bulletsPerRound, this.bullets.get(taker.pid) + 1));
+      this.events.push({ k: 'reload', x: c.x, y: c.y });
+    }
+    this.crate = null; this.crateWait = T.crateEvery;
+    for (const e of this.ents) { e.hold = 0; e.ai.seek = false; }
+  }
+
+  wallsTick() {
+    if (!this.addons.walls) return;
+    const T = this.T, k = Math.min(1, 1 - this.timeLeft / T.roundSeconds), [fx, fy] = this.mode.wallsTo || [1, 1];
+    const x = T.margin + k * Math.max(0, T.arenaW * (1 - fx) / 2 - T.margin), y = T.margin + k * Math.max(0, T.arenaH * (1 - fy) / 2 - T.margin);
+    const [l, t, r, b] = this.box = [x, y, T.arenaW - x, T.arenaH - y];
+    for (const e of this.ents) if (e.alive) { e.x = Math.min(r, Math.max(l, e.x)); e.y = Math.min(b, Math.max(t, e.y)); }
+  }
+
+  /** `press`: keep walking into a wall, as a player holding a key would, instead of turning round. */
+  move(e, dt, press) {
+    const T = this.T, [L, U, R, D] = this.box;
     const sp = e.running ? T.runSpeed : T.walkSpeed;
     const [dx, dy] = DIRS[e.dir];
     let nx = e.x + dx * sp * dt, ny = e.y + dy * sp * dt;
     let hit = false;
-    if (nx < m) { nx = m; hit = true; }
-    if (nx > T.arenaW - m) { nx = T.arenaW - m; hit = true; }
-    if (ny < m) { ny = m; hit = true; }
-    if (ny > T.arenaH - m) { ny = T.arenaH - m; hit = true; }
+    if (nx < L) { nx = L; hit = true; }
+    if (nx > R) { nx = R; hit = true; }
+    if (ny < U) { ny = U; hit = true; }
+    if (ny > D) { ny = D; hit = true; }
     e.x = nx; e.y = ny;
-    if (hit && e.kind === 'npc') {
+    if (hit && e.kind === 'npc' && !press) {
       // Race: NPCs that walk off the east edge rejoin at the west edge so the crowd keeps flowing.
-      if (this.mode.win === 'finish' && nx >= T.arenaW - m) e.x = m;
+      if (this.mode.win === 'finish' && nx >= R) e.x = L;
       else e.dir = (e.dir + 4) % 8;
     }
   }
@@ -205,7 +285,7 @@ export class Sim {
     } else if (w === 'lastAlive') {
       if (players.length >= 2 && alive.length <= 1) return { winner: alive.length ? alive[0].pid : null, reason: 'lastAlive' };
       let left = 0; for (const p of this.present) left += this.bullets.get(p) || 0;
-      if (players.length >= 2 && left === 0) return { winner: null, reason: 'noBullets' };
+      if (players.length >= 2 && left === 0 && !this.addons.armoury) return { winner: null, reason: 'noBullets' };
     } else if (w === 'allStatues') {
       const p = alive.find((e) => e.claimed.size >= this.statues.length);
       if (p) return { winner: p.pid, reason: 'statues' };
@@ -238,6 +318,7 @@ export class Sim {
       if (!this.lastShot.has(pid)) { this.lastShot.set(pid, seq); continue; } // clicks before "go" don't count
       if (seq > this.lastShot.get(pid)) { this.lastShot.set(pid, seq); this.tryShoot(pid, inp.sx, inp.sy, inp.st); }
     }
+    this.wallsTick(); this.commandTick(dt); this.crateTick(dt);
     const hasStatues = this.statues.length > 0;
     for (const e of this.ents) {
       if (!e.alive) continue;
@@ -265,7 +346,9 @@ export class Sim {
       x.push(Math.round(c[0]), Math.round(c[1]),
         (alive ? 1 : 0) | ((this.bullets.get(pid) || 0) > 0 ? 2 : 0) | (this.present.has(pid) ? 4 : 0));
     }
-    return { ph: this.phase, pt: Math.max(0, this.phaseT), tl: Math.max(0, this.timeLeft), e, x, c: this.corpses.slice() };
+    return { ph: this.phase, pt: Math.max(0, this.phaseT), tl: Math.max(0, this.timeLeft), e, x, c: this.corpses.slice(),
+      b: this.addons.walls ? this.box.map(Math.round) : null, cm: this.cmd ? this.cmd.i : -1,
+      cr: this.crate ? [this.crate.x, this.crate.y, Math.min(1, Math.max(0, ...this.ents.map((n) => n.hold)) / this.T.crateHold)] : null };
   }
 
   /** Private state for one player only. */

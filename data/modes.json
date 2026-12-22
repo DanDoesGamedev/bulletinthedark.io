@@ -2,17 +2,17 @@
   {
     "id": "race", "name": "Race",
     "blurb": "Reach the finish line first. Running is fast but stands out. One bullet each; shot means out.",
-    "spawn": "startZone", "npcBias": "east", "win": "finish"
+    "spawn": "startZone", "npcBias": "east", "win": "finish", "wallsTo": [1, 0.35]
   },
   {
     "id": "statues", "name": "Statues",
     "blurb": "Touch all five statues to win. Statues you touch turn your colour on your screen only. Everyone, NPCs included, shows pips for statues touched.",
-    "spawn": "anywhere", "win": "allStatues",
+    "spawn": "anywhere", "win": "allStatues", "wallsTo": [0.76, 0.7],
     "statues": [[0.18, 0.22], [0.82, 0.22], [0.5, 0.5], [0.18, 0.78], [0.82, 0.78]]
   },
   {
     "id": "blackout", "name": "Blackout",
     "blurb": "The lights go out. Every crosshair is a torch that everyone can see by, so looking shows where you look. Last player standing wins.",
-    "spawn": "anywhere", "win": "lastAlive", "dark": true
+    "spawn": "anywhere", "win": "lastAlive", "wallsTo": [0.35, 0.35], "dark": true
   }
 ]
