@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Bullet In The Dark</title>
   <meta name="description" content="Everyone on the plaza looks the same. You get one bullet. Browser party game: host a room and send friends the link.">
   <!-- Open Graph: link previews (WhatsApp, Discord, LinkedIn) -->
@@ -67,10 +67,14 @@
 </main>
 
 <div id="hud" class="hidden">
-  <div class="block"><div><span id="hudMode"></span> <span id="hudTime"></span></div><div id="hudScores"></div></div>
-  <div class="block" id="hudRight"><div id="hudStatus"></div><ul id="hudRoster"></ul></div>
+  <div class="block"><span id="hudMode"></span> <span id="hudTime"></span> <span id="hudStatus"></span></div>
+  <ul id="hudRoster" class="block" aria-label="Players: points, and a filled bullet if they can still shoot"></ul>
 </div>
-<div id="hudKeys" class="hidden">WASD / arrows move &middot; Shift run &middot; Mouse aim &middot; Click shoot (one bullet) &middot; M mute &middot; Esc menu</div>
+<div id="hudKeys" class="hidden">
+  <span class="keys">WASD / arrows move &middot; Shift run &middot; Mouse aim &middot; Click shoot (one bullet) &middot; M mute &middot; Esc menu</span>
+  <span class="touches">Drag to move, further to run &middot; Tap to aim &middot; Double-tap to shoot</span>
+</div>
+<div id="stick" class="hidden" aria-hidden="true"><i></i></div>
 <div id="banner" class="hidden" role="status"></div>
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
