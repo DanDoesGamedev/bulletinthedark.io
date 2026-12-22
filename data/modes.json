@@ -5,11 +5,6 @@
     "spawn": "startZone", "npcBias": "east", "win": "finish"
   },
   {
-    "id": "hunt", "name": "Hunt",
-    "blurb": "One bullet each. Make others waste theirs on NPCs. Last player standing wins.",
-    "spawn": "anywhere", "win": "lastAlive"
-  },
-  {
     "id": "statues", "name": "Statues",
     "blurb": "Touch all five statues to win. Statues you touch turn your colour on your screen only. Everyone, NPCs included, shows pips for statues touched.",
     "spawn": "anywhere", "win": "allStatues",

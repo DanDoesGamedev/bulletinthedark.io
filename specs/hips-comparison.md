@@ -6,7 +6,7 @@ Bullet In The Dark is inspired by **Hidden in Plain Sight** (HiPS). This records
 
 | HiPS mode | HiPS rules (summary) | Our equivalent | Differences |
 |---|---|---|---|
-| **Ninja Party!** | Last ninja standing **or** first to touch all five statues. Melee strikes and smoke bombs. | Split into **Hunt** (last standing) and **Statues** (touch all 5) | Guns (one instant-hit bullet) instead of melee strikes. No smoke bombs. The two win conditions are separate modes rather than one. Statue touches are shown differently (below). |
+| **Ninja Party!** | Last ninja standing **or** first to touch all five statues. Melee strikes and smoke bombs. | Split into **Blackout** (last standing, in the dark) and **Statues** (touch all 5) | Guns (one instant-hit bullet) instead of melee strikes. No smoke bombs. The two win conditions are separate modes rather than one. Statue touches are shown differently (below). |
 | **Catch a Thief!** | Asymmetric: 1–2 thieves collect coins; everyone else controls a sniper crosshair. | None | Not built.  |
 | **Death Race!** | Race to a finish line at the top or bottom of the screen. One-bullet gun. Walk to blend in or sprint to win. | **Race** | Closest match. Our finish line is on the right (better fit for widescreen). One bullet per round. Shift to run. NPCs mostly walk toward the finish and loop from the right edge to the left. |
 | **Assassin!** | Assassins kill NPCs or each other while designated snipers try to spot them. | None | Not built. Needs a separate role for snipers plus a contact kill. |
