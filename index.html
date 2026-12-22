@@ -17,10 +17,6 @@
   <meta property="og:image:alt" content="Bullet In The Dark main menu">
   <meta name="twitter:card" content="summary_large_image">
 <style>
-  /* Quit: back to the Dan Does Gamedev landing page */
-  :root { --ddgd-version-bottom: 40px; } /* version badge sits above Quit */
-  #quit { position: fixed; right: 16px; bottom: 10px; z-index: 5; font-size: 12px; color: var(--muted); text-decoration: none; border: 1px solid var(--line); background: var(--surface); padding: 4px 10px; cursor: pointer; }
-  #quit:hover, #quit:focus-visible { color: var(--accent); border-color: var(--accent); }
   :root {
     --ground: #17201b; --surface: #0f1512; --line: #2c3a32;
     --text: #e8e4d8; --muted: #8d998f; --accent: #e0a526; --accent-ink: #14110a; --danger: #ff5a43;
@@ -72,7 +68,7 @@
   #lobby footer { display: flex; align-items: center; gap: 18px; margin-top: 22px; flex-wrap: wrap; }
 
   /* HUD */
-  #hud { position: fixed; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 10px 16px; pointer-events: none; font-size: 14px; }
+  #hud { position: fixed; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 10px 16px 10px 64px; pointer-events: none; font-size: 14px; }
   #hud .block { background: var(--surface); border: 1px solid var(--line); padding: 6px 12px; }
   #hudMode { color: var(--accent); font-weight: 700; }
   #hudScores { color: var(--muted); font-size: 13px; }
@@ -88,10 +84,10 @@
   #banner h2 { color: var(--accent); font-size: 22px; text-transform: none; letter-spacing: 0; }
   @media (max-width: 640px) { .split, .cols { grid-template-columns: 1fr; } .panel { top: 12px; left: 12px; width: calc(100vw - 24px); } }
 </style>
+  <script src="/ddgd-menu.js"></script>
 </head>
 <body>
 <canvas id="cv"></canvas>
-<a id="quit" href="/">Quit</a>
 
 <main id="menu" class="panel">
   <h1>Bullet In The Dark</h1>
@@ -110,6 +106,7 @@
     </section>
   </div>
   <button id="btnSolo" class="link">Practise alone (no network)</button>
+  <a class="ddgd-quit" href="/">Quit game</a>
   <p id="menuMsg" class="status" role="status"></p>
 </main>
 
@@ -140,7 +137,7 @@
   <div class="block"><div><span id="hudMode"></span> <span id="hudTime"></span></div><div id="hudScores"></div></div>
   <div class="block" id="hudRight"><div id="hudStatus"></div><ul id="hudRoster"></ul></div>
 </div>
-<div id="hudKeys" class="hidden">WASD / arrows move &middot; Shift run &middot; Mouse aim &middot; Click shoot (one bullet) &middot; M mute &middot; Esc leave</div>
+<div id="hudKeys" class="hidden">WASD / arrows move &middot; Shift run &middot; Mouse aim &middot; Click shoot (one bullet) &middot; M mute &middot; Esc menu</div>
 <div id="banner" class="hidden" role="status"></div>
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -565,7 +562,6 @@
     },
   };
   const GAME_KEYS = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-  let escAt = 0;
   addEventListener('pointerdown', () => Sfx.unlock());
   addEventListener('keydown', (ev) => {
     Sfx.unlock();
@@ -574,11 +570,6 @@
     const c = ev.code;
     if (GAME_KEYS.includes(c)) ev.preventDefault();
     if (c === 'KeyM' && !ev.repeat) { Sfx.muted = !Sfx.muted; store.set('bitd.muted', Sfx.muted ? '1' : '0'); View.toast(Sfx.muted ? 'Sound off' : 'Sound on'); return; }
-    if (c === 'Escape') {
-      const now = performance.now();
-      if (now - escAt < FX.escConfirmMs) App.leave(); else { escAt = now; View.toast('Press Esc again to leave the room'); }
-      return;
-    }
     Input.keys.add(c);
     App.onLocalInput();
   });
@@ -750,6 +741,7 @@
     tick() {
       if (!this.sim) return;
       const now = performance.now();
+      if (this.solo && window.DDGDMenu?.isOpen) { this.last = now; return; } // practice pauses
       const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
       this.inputs.set(HOST_ID, Input.state());
       this.sim.step(dt, this.inputs);
@@ -1237,6 +1229,11 @@
   $('#btnHost').addEventListener('click', () => App.hostRoom(false));
   $('#btnSolo').addEventListener('click', () => App.hostRoom(true));
   $('#btnJoin').addEventListener('click', () => App.joinRoom());
+  window.DDGDMenu?.setup({
+    playing: () => $('#menu').classList.contains('hidden'),
+    get pausable() { return !!App.host?.solo; },
+    settings: [{ label: () => `Sound: ${Sfx.muted ? 'off' : 'on'}`, click: () => { Sfx.muted = !Sfx.muted; store.set('bitd.muted', Sfx.muted ? '1' : '0'); } }],
+  });
   $('#joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') App.joinRoom(); });
   $('#btnLeave').addEventListener('click', () => App.leave());
   $('#btnStart').addEventListener('click', () => { if (App.host) App.host.startMatch(); });
